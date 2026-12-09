@@ -551,6 +551,7 @@ pub struct ChatSidebar {
     handoff: Option<(Vec<Provider>, Vec<(i64, Provider)>, HandoffHandler)>,
     picks: Option<(Vec<i64>, PickHandler)>,
     bulk_bar: Option<AnyElement>,
+    switcher: Option<AnyElement>,
 }
 
 impl ChatSidebar {
@@ -599,6 +600,7 @@ impl ChatSidebar {
             handoff: None,
             picks: None,
             bulk_bar: None,
+            switcher: None,
         }
     }
 
@@ -1010,6 +1012,12 @@ impl ChatSidebar {
         on_toggle: impl Fn(i64, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.picks = Some((picked, Rc::new(on_toggle)));
+        self
+    }
+
+    /// Control under the header that picks which list the sidebar shows.
+    pub fn switcher(mut self, switcher: impl IntoElement) -> Self {
+        self.switcher = Some(switcher.into_any_element());
         self
     }
 

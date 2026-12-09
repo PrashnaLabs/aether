@@ -692,9 +692,6 @@ impl ChatApp {
             SettingsTab::BottomBar => {
                 let mut entry_cards = Vec::new();
                 for (key, label, mark) in [
-                    ("nav-direct", "Direct chats", gpui_kit::assets::IconName::MessageCircle),
-                    ("nav-archive", "Archive", gpui_kit::assets::IconName::Archive),
-                    ("nav-outside", "Outside agents", gpui_kit::assets::IconName::Laptop),
                     ("nav-terminal", "Terminal", gpui_kit::assets::IconName::SquareTerminal),
                     ("nav-notes", "Notes", gpui_kit::assets::IconName::BookOpen),
                     ("nav-board", "Board", gpui_kit::assets::IconName::LayoutDashboard),

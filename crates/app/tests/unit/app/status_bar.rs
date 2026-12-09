@@ -24,6 +24,8 @@ fn open(cx: &mut TestAppContext, size: Option<(f32, f32)>) -> (AnyWindowHandle, 
                     Settings {
                         provider: Some(Provider::OpenRouter),
                         workspace_root: std::env::temp_dir().to_string_lossy().into_owned(),
+                        // every entry shown, so layout tests see stats and the clock
+                        bottom_bar_hidden: Vec::new(),
                         ..Settings::default()
                     },
                     None,
@@ -76,8 +78,12 @@ fn status_bar_has_nav_buttons(cx: &mut TestAppContext) {
             app.settings.notes_enabled = on;
             app.settings.hackernews_enabled = on;
         });
-        for id in ["nav-direct", "nav-archive", "nav-terminal", "nav-settings"] {
+        for id in ["nav-terminal", "nav-settings"] {
             assert!(visual.debug_bounds(id).is_some(), "{id} missing");
+        }
+        // sidebar lists switch from the sidebar itself, not the bar
+        for id in ["nav-direct", "nav-archive", "nav-outside"] {
+            assert!(visual.debug_bounds(id).is_none(), "{id} still in the bar");
         }
         assert_eq!(visual.debug_bounds("nav-notes").is_some(), on);
         assert_eq!(visual.debug_bounds("nav-hackernews").is_some(), on);
@@ -94,22 +100,6 @@ fn nav_click_opens_page(cx: &mut TestAppContext) {
     draw(&mut visual, &app, |_| {});
     click(&mut visual, "nav-settings");
     assert_eq!(app.read_with(&visual, |app, _| app.page), Page::Chat);
-}
-
-#[gpui_kit::test]
-fn direct_count_badge_shows(cx: &mut TestAppContext) {
-    let (window, app) = open(cx, None);
-    let mut visual = VisualTestContext::from_window(window, cx);
-    draw(&mut visual, &app, |_| {});
-    let direct = app.read_with(&visual, |app, _| {
-        app.chats.iter().filter(|c| !c.archived && !c.is_agent()).count()
-    });
-    assert!(direct > 0);
-    assert_eq!(app.read_with(&visual, |app, _| app.direct_chat_count()), direct);
-    assert!(visual.debug_bounds("nav-direct-count").is_some());
-    draw(&mut visual, &app, |app| app.chats.iter_mut().for_each(|c| c.archived = true));
-    assert_eq!(app.read_with(&visual, |app, _| app.direct_chat_count()), 0);
-    assert!(visual.debug_bounds("nav-direct-count").is_none());
 }
 
 #[gpui_kit::test]
@@ -130,15 +120,13 @@ fn bar_has_no_back_or_usage_nav(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn sidebar_footer_back_only_in_sub_views(cx: &mut TestAppContext) {
+fn sidebar_switcher_replaces_the_footer_back_button(cx: &mut TestAppContext) {
     let (window, app) = open(cx, None);
     let mut visual = VisualTestContext::from_window(window, cx);
-    draw(&mut visual, &app, |app| app.sidebar_view = SidebarView::Projects);
-    assert!(visual.debug_bounds("sidebar-back").is_none());
-    for view in [SidebarView::DirectChats, SidebarView::Archived, SidebarView::Outside] {
+    for view in [SidebarView::Projects, SidebarView::DirectChats, SidebarView::Archived] {
         draw(&mut visual, &app, |app| app.sidebar_view = view);
-        click(&mut visual, "sidebar-back");
-        assert_eq!(app.read_with(&visual, |app, _| app.sidebar_view), SidebarView::Projects);
+        assert!(visual.debug_bounds("sidebar-views").is_some(), "switcher in {view:?}");
+        assert!(visual.debug_bounds("sidebar-back").is_none(), "footer back in {view:?}");
     }
 }
 
@@ -152,11 +140,18 @@ fn sidebar_has_no_nav_footer() {
 }
 
 #[gpui_kit::test]
-fn outside_button_follows_archive_and_opens_its_view(cx: &mut TestAppContext) {
+fn outside_view_is_offered_only_while_agents_run_outside(cx: &mut TestAppContext) {
     let (window, app) = open(cx, None);
     let mut visual = VisualTestContext::from_window(window, cx);
-    draw(&mut visual, &app, |_| {});
-    assert!(visual.debug_bounds("nav-outside").is_none(), "hidden with nobody outside");
+    let views = |visual: &mut VisualTestContext| {
+        app.read_with(visual, |app, _| {
+            app.sidebar_views().into_iter().map(|(v, ..)| v).collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(
+        views(&mut visual),
+        [SidebarView::Projects, SidebarView::DirectChats, SidebarView::Archived]
+    );
     draw(&mut visual, &app, |app| {
         app.external = vec![aether_agent::ExternalAgent {
             provider: Provider::Claude,
@@ -171,19 +166,13 @@ fn outside_button_follows_archive_and_opens_its_view(cx: &mut TestAppContext) {
             origin: String::new(),
         }]
     });
-    let outside = visual.debug_bounds("nav-outside").expect("nav-outside missing");
-    let archive = visual.debug_bounds("nav-archive").unwrap();
-    let terminal = visual.debug_bounds("nav-terminal").unwrap();
-    assert!(archive.right() <= outside.left() && outside.right() <= terminal.left());
-    assert!(visual.debug_bounds("nav-outside-count").is_some());
-    assert!(visual.debug_bounds("nav-outside-active").is_none());
-    click(&mut visual, "nav-outside");
+    assert_eq!(views(&mut visual).last(), Some(&SidebarView::Outside));
+    visual.update(|window, cx| {
+        app.update(cx, |app, cx| app.show_sidebar_view(SidebarView::Outside, window, cx))
+    });
     assert_eq!(app.read_with(&visual, |app, _| app.sidebar_view), SidebarView::Outside);
-    draw(&mut visual, &app, |_| {});
-    assert!(visual.debug_bounds("nav-outside-active").is_some());
-    assert!(visual.debug_bounds("nav-archive-active").is_none());
-    click(&mut visual, "nav-outside");
-    assert_ne!(app.read_with(&visual, |app, _| app.sidebar_view), SidebarView::Outside);
+    draw(&mut visual, &app, |app| app.external.clear());
+    assert_eq!(views(&mut visual).last(), Some(&SidebarView::Outside), "stays while open");
 }
 
 #[gpui_kit::test]
@@ -556,12 +545,6 @@ fn status_bar_shows_cpu_ram_with_sample(cx: &mut TestAppContext) {
     );
 }
 
-#[test]
-fn direct_label_carries_the_count() {
-    assert_eq!(super::direct_label(3), "Direct Chats · 3");
-    assert_eq!(super::direct_label(0), "Direct Chats");
-}
-
 #[gpui_kit::test]
 fn escape_closes_the_popover_without_leaving_the_page(cx: &mut TestAppContext) {
     let (window, app) = open(cx, None);
@@ -646,7 +629,7 @@ fn mid_width_clips_resources_before_the_clock(cx: &mut TestAppContext) {
             app.sys_sample = sample(42.7, 12, 16);
         });
         let viewport = visual.update(|window, _| window.viewport_size());
-        for id in ["nav-direct", "nav-settings"] {
+        for id in ["nav-terminal", "nav-settings"] {
             let nav = visual.debug_bounds(id).unwrap();
             assert!(nav.right() <= viewport.width && nav.size.width >= px(20.), "{w}: {id}");
         }

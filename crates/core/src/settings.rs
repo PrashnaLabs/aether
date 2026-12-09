@@ -488,6 +488,11 @@ pub enum ToolPolicy {
     Allow,
 }
 
+/// The OS menu bar or panel already shows these, so the bar starts without them.
+fn default_bottom_bar_hidden() -> Vec<String> {
+    ["cpu", "memory", "clock"].map(String::from).to_vec()
+}
+
 fn default_bottom_bar_hidden_agents() -> Vec<Provider> {
     vec![Provider::OpenRouter, Provider::OpenCode]
 }
@@ -1015,8 +1020,8 @@ pub struct Settings {
     /// Whether to display seconds in the status bar clock.
     #[serde(default)]
     pub status_bar_show_seconds: bool,
-    /// Bottom bar entries explicitly hidden by the user.
-    #[serde(default)]
+    /// Bottom bar entries the user hid; CPU, memory and clock start hidden.
+    #[serde(default = "default_bottom_bar_hidden")]
     pub bottom_bar_hidden: Vec<String>,
     /// Providers omitted from the compact usage strip, but still shown in its popover.
     #[serde(default = "default_bottom_bar_hidden_agents")]
@@ -1063,8 +1068,8 @@ pub struct Settings {
     /// Notes page, its shortcuts, and Save to note in menus. Off leaves the files alone.
     #[serde(default = "default_true")]
     pub notes_enabled: bool,
-    /// Hacker News page and its shortcuts.
-    #[serde(default = "default_true")]
+    /// Hacker News page and its shortcuts. Off by default.
+    #[serde(default)]
     pub hackernews_enabled: bool,
     /// Watch-list button, its shortcut, and Watch in menus. Off keeps `watchlist` for later.
     #[serde(default = "default_true")]
@@ -1236,7 +1241,7 @@ impl Default for Settings {
             status_bar_time_format: TimeFormat::default(),
             status_bar_date_format: DateFormat::default(),
             status_bar_show_seconds: false,
-            bottom_bar_hidden: Vec::new(),
+            bottom_bar_hidden: default_bottom_bar_hidden(),
             bottom_bar_hidden_agents: default_bottom_bar_hidden_agents(),
             accounts: Vec::new(),
             default_accounts: BTreeMap::new(),
@@ -1255,7 +1260,7 @@ impl Default for Settings {
             tile_ratio: 0.55,
             tile_gap: 0.,
             notes_enabled: true,
-            hackernews_enabled: true,
+            hackernews_enabled: false,
             watch_enabled: true,
             watchlist: Vec::new(),
             watch_corner: WatchCorner::BottomRight,
