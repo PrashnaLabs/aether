@@ -9,7 +9,7 @@ use gpui_kit::{
     prelude::*, px,
 };
 
-use super::{ChatApp, Page, SidebarView};
+use super::{ChatApp, Page};
 
 mod org;
 mod usage;
@@ -79,13 +79,7 @@ pub(super) fn spend_since(
         .sum()
 }
 
-pub(super) fn direct_label(count: usize) -> String {
-    if count > 0 { format!("Direct Chats · {count}") } else { "Direct Chats".into() }
-}
-
 pub(crate) const STATUS_BAR: f32 = 30.;
-
-type NavClick = fn(&mut ChatApp, &mut Window, &mut Context<ChatApp>);
 
 fn nav_button(
     id: &'static str,
@@ -112,38 +106,6 @@ fn nav_button(
     )
 }
 
-fn badged_nav_button(
-    id: &'static str,
-    icon: impl Into<Icon>,
-    label: impl Into<SharedString>,
-    active: bool,
-    count: usize,
-    view: &Entity<ChatApp>,
-    on_click: NavClick,
-    hidden: &[String],
-    cx: &App,
-) -> Div {
-    if hidden.iter().any(|key| key == id) {
-        return div();
-    }
-    let badge_view = view.clone();
-    nav_button(id, icon, label, active, view, on_click, hidden, cx)
-        .flex()
-        .items_end()
-        .w(px(34.))
-        .h(px(28.))
-        .when(count > 0, |slot| {
-            let badge = SharedString::from(format!("{id}-count"));
-            slot.child(
-                aether_ui::count_badge(badge.clone(), count, cx)
-                    .debug_selector(move || badge.into())
-                    .on_click(move |_, window, cx| {
-                        badge_view.update(cx, |this, cx| on_click(this, window, cx))
-                    }),
-            )
-        })
-}
-
 impl ChatApp {
     /// Dollars spent on this chat's turns sent since local midnight.
     pub(crate) fn spend_today(&self, chat: &super::Chat) -> f64 {
@@ -157,8 +119,7 @@ impl ChatApp {
     }
 
     fn render_status_nav(&self, view: &Entity<ChatApp>, cx: &App) -> Div {
-        let (page, sidebar) = (self.page, self.sidebar_view);
-        let (outside, direct) = (self.external.len(), self.direct_chat_count());
+        let page = self.page;
         let toggle = |target: Page| {
             move |this: &mut ChatApp, window: &mut Window, cx: &mut Context<ChatApp>| {
                 if this.page == target {
@@ -175,49 +136,6 @@ impl ChatApp {
             .flex_none()
             .items_center()
             .gap_1()
-            .when(!self.settings.bottom_bar_hidden.iter().any(|key| key == "nav-direct"), |row| {
-                row.child(badged_nav_button(
-                    "nav-direct",
-                    Lucide::MessageCircle,
-                    direct_label(direct),
-                    sidebar == SidebarView::DirectChats,
-                    direct,
-                    view,
-                    |this, window, cx| this.toggle_direct_chats(window, cx),
-                    &self.settings.bottom_bar_hidden,
-                    cx,
-                ))
-            })
-            .when(!self.settings.bottom_bar_hidden.iter().any(|key| key == "nav-archive"), |row| {
-                row.child(nav_button(
-                    "nav-archive",
-                    Lucide::Archive,
-                    "Archive",
-                    sidebar == SidebarView::Archived,
-                    view,
-                    |this, _, cx| this.toggle_archive(cx),
-                    &self.settings.bottom_bar_hidden,
-                    cx,
-                ))
-            })
-            .when(outside > 0 || sidebar == SidebarView::Outside, |row| {
-                row.when(
-                    !self.settings.bottom_bar_hidden.iter().any(|key| key == "nav-outside"),
-                    |row| {
-                        row.child(badged_nav_button(
-                            "nav-outside",
-                            Lucide::Laptop,
-                            aether_ui::outside_aria(outside),
-                            sidebar == SidebarView::Outside,
-                            outside,
-                            view,
-                            |this, _, cx| this.toggle_outside(cx),
-                            &self.settings.bottom_bar_hidden,
-                            cx,
-                        ))
-                    },
-                )
-            })
             .when(!self.settings.bottom_bar_hidden.iter().any(|key| key == "nav-terminal"), |row| {
                 row.child(nav_button(
                     "nav-terminal",
@@ -288,10 +206,6 @@ impl ChatApp {
                     cx,
                 ))
             })
-    }
-
-    pub(crate) fn direct_chat_count(&self) -> usize {
-        self.chats.iter().filter(|c| !c.archived && !c.is_agent()).count()
     }
 
     pub(crate) fn render_global_status_bar(

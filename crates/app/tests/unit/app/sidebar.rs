@@ -693,7 +693,7 @@ fn pinned_projects_list_first_in_pin_order(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn direct_and_archive_nav_buttons_toggle_back(cx: &mut gpui_kit::TestAppContext) {
+fn sidebar_switcher_moves_between_views(cx: &mut gpui_kit::TestAppContext) {
     cx.update(gpui_kit::init);
     let window = cx.add_window(|window, cx| {
         let mut app = ChatApp::with_state(
@@ -715,13 +715,13 @@ fn direct_and_archive_nav_buttons_toggle_back(cx: &mut gpui_kit::TestAppContext)
     window
         .update(cx, |app, window, cx| {
             app.sidebar_view = SidebarView::DirectChats;
-            app.toggle_archive(cx);
+            app.show_sidebar_view(SidebarView::Archived, window, cx);
             assert_eq!(app.sidebar_view, SidebarView::Archived);
-            app.toggle_archive(cx);
+            app.show_sidebar_view(SidebarView::DirectChats, window, cx);
             assert_eq!(app.sidebar_view, SidebarView::DirectChats);
-            app.toggle_direct_chats(window, cx);
+            app.show_sidebar_view(SidebarView::Projects, window, cx);
             assert_eq!(app.sidebar_view, SidebarView::Projects);
-            app.toggle_direct_chats(window, cx);
+            app.show_sidebar_view(SidebarView::DirectChats, window, cx);
             assert_eq!(app.sidebar_view, SidebarView::DirectChats);
         })
         .unwrap();

@@ -26,12 +26,28 @@ pub struct Segmented {
     options: Vec<SegmentedItem>,
     selected: usize,
     compact: bool,
+    dense: bool,
     on_change: Option<ChangeHandler>,
 }
 
 impl Segmented {
     pub fn new(id: impl Into<ElementId>) -> Self {
-        Self { id: id.into(), options: Vec::new(), selected: 0, compact: false, on_change: None }
+        Self {
+            id: id.into(),
+            options: Vec::new(),
+            selected: 0,
+            compact: false,
+            dense: false,
+            on_change: None,
+        }
+    }
+
+    /// Full width like the default, with tighter padding and small text for narrow
+    /// places such as the sidebar. Icon-only options hug their icon, labelled ones
+    /// share the rest and truncate instead of overflowing.
+    pub fn dense(mut self) -> Self {
+        self.dense = true;
+        self
     }
 
     pub fn compact(mut self) -> Self {
@@ -111,6 +127,7 @@ impl RenderOnce for Segmented {
         let ring = theme.ring;
         let selected = self.selected;
         let compact = self.compact;
+        let dense = self.dense;
         let on_change = self.on_change;
         let count = self.options.len();
 
@@ -174,16 +191,21 @@ impl RenderOnce for Segmented {
                     .when(active, |el| el.bg(pill).font_medium())
                     .when(!active, |el| el.hover(|s| s.text_color(fg)));
             } else {
-                option =
-                    option.px_3().py_1().corner(rems(0.375)).text_sm().flex_1().text_center().map(
-                        |el| {
-                            if active {
-                                el.bg(pill).text_color(fg).shadow_xs()
-                            } else {
-                                el.text_color(muted).hover(|s| s.text_color(fg))
-                            }
-                        },
-                    );
+                option = option
+                    .py_1()
+                    .corner(rems(0.375))
+                    .min_w_0()
+                    .text_center()
+                    // dense icon-only options hug their icon; labelled ones share the rest
+                    .map(|el| if dense && icon_only { el.flex_none() } else { el.flex_1() })
+                    .map(|el| if dense { el.px_2().text_xs() } else { el.px_3().text_sm() })
+                    .map(|el| {
+                        if active {
+                            el.bg(pill).text_color(fg).shadow_xs()
+                        } else {
+                            el.text_color(muted).hover(|s| s.text_color(fg))
+                        }
+                    });
             }
 
             if let Some(icon) = item.icon {
@@ -196,7 +218,7 @@ impl RenderOnce for Segmented {
             }
 
             if let Some(label) = item.label {
-                option = option.child(label);
+                option = option.child(div().min_w_0().truncate().child(label));
             }
 
             if let Some(tip) = item.tooltip {

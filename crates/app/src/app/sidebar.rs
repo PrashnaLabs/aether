@@ -16,6 +16,7 @@ use aether_ui::{
     AgentState, CLI_DEFAULT, ChatLine, ChatSidebar, ChatStatus, OutsideLine, OutsideState,
     ProjectHeader, RowPlace, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, edit_totals, edited_paths,
 };
+use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{Context, Entity, PathPromptOptions, SharedString, Window, prelude::*};
 
 use super::format::now_ms;
@@ -301,40 +302,9 @@ impl ChatApp {
         cx.notify();
     }
 
-    pub(crate) fn toggle_direct_chats(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.sidebar_view == SidebarView::DirectChats {
-            self.switch_sidebar_to_projects(window, cx);
-        } else {
-            self.switch_sidebar_to_direct_chats(window, cx);
-        }
-    }
-
-    pub(crate) fn toggle_archive(&mut self, cx: &mut Context<Self>) {
-        if self.sidebar_view != SidebarView::Archived {
-            return self.switch_sidebar_to_archive(cx);
-        }
-        self.leave_sidebar_view(cx);
-    }
-
-    fn leave_sidebar_view(&mut self, cx: &mut Context<Self>) {
-        self.sidebar_view = if self.chats[self.active].is_agent() {
-            SidebarView::Projects
-        } else {
-            SidebarView::DirectChats
-        };
-        cx.notify();
-    }
-
     pub(crate) fn switch_sidebar_to_outside(&mut self, cx: &mut Context<Self>) {
         self.sidebar_view = SidebarView::Outside;
         cx.notify();
-    }
-
-    pub(crate) fn toggle_outside(&mut self, cx: &mut Context<Self>) {
-        if self.sidebar_view != SidebarView::Outside {
-            return self.switch_sidebar_to_outside(cx);
-        }
-        self.leave_sidebar_view(cx);
     }
 
     /// Chats with an agent state: (chat index, title, provider, detail, state), newest first.
@@ -868,12 +838,11 @@ impl ChatApp {
             .collect();
         archived.sort_by_key(|&ix| std::cmp::Reverse((self.chats[ix].activity(), ix)));
         let mut sidebar = self
-            .sidebar_chrome("Archive", cx)
+            .sidebar_chrome("Aether", cx)
             .on_new_chat(
                 cx.listener(|this, _, window, cx| this.new_chat_in_current_project(window, cx)),
             )
             .new_chat_action(NewChat)
-            .count(archived.len())
             .empty("No archived chats")
             .style(self.settings.sidebar_style)
             .archived();
@@ -1081,10 +1050,8 @@ impl ChatApp {
                 )
             })
             .mark("岚")
-            .when(self.sidebar_view != SidebarView::Projects, |sidebar| {
-                sidebar.on_back(
-                    cx.listener(|this, _, window, cx| this.switch_sidebar_to_projects(window, cx)),
-                )
+            .when(self.sidebar_view != SidebarView::Org, |sidebar| {
+                sidebar.switcher(self.sidebar_switcher(cx))
             })
             .on_collapse(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx)))
             .collapse_action(ToggleSidebar)
@@ -1108,21 +1075,80 @@ impl ChatApp {
             )
     }
 
+    /// Lists the sidebar can show, in switcher order. Outside appears only while
+    /// agents run outside Aether, or while its list is open.
+    pub(crate) fn sidebar_views(&self) -> Vec<(SidebarView, Lucide, &'static str)> {
+        let mut views = vec![
+            (SidebarView::Projects, Lucide::Folder, "Projects"),
+            (SidebarView::DirectChats, Lucide::MessageCircle, "Direct chats"),
+            (SidebarView::Archived, Lucide::Archive, "Archive"),
+        ];
+        if !self.external.is_empty() || self.sidebar_view == SidebarView::Outside {
+            views.push((SidebarView::Outside, Lucide::Laptop, "Outside Aether"));
+        }
+        views
+    }
+
+    pub(crate) fn show_sidebar_view(
+        &mut self,
+        view: SidebarView,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if view == self.sidebar_view {
+            return;
+        }
+        match view {
+            SidebarView::Projects => self.switch_sidebar_to_projects(window, cx),
+            SidebarView::DirectChats => self.switch_sidebar_to_direct_chats(window, cx),
+            SidebarView::Archived => self.switch_sidebar_to_archive(cx),
+            SidebarView::Outside => self.switch_sidebar_to_outside(cx),
+            SidebarView::Org => {}
+        }
+    }
+
+    fn sidebar_switcher(&self, cx: &mut Context<Self>) -> aether_ui::Segmented {
+        let views = self.sidebar_views();
+        let selected = views.iter().position(|(v, ..)| *v == self.sidebar_view).unwrap_or(0);
+        let picks: Vec<SidebarView> = views.iter().map(|(v, ..)| *v).collect();
+        let entity = cx.entity();
+        // The open list shows its name; the others stay icons with tooltips so
+        // every label fits at the narrowest sidebar width.
+        views
+            .iter()
+            .enumerate()
+            .fold(
+                aether_ui::Segmented::new("sidebar-views").dense(),
+                |seg, (ix, (_, icon, label))| {
+                    if ix == selected {
+                        seg.option_with_icon(*icon, *label)
+                    } else {
+                        seg.icon_option(*icon, *label)
+                    }
+                },
+            )
+            .selected(selected)
+            .on_change(move |ix, window, cx| {
+                if let Some(&view) = picks.get(*ix) {
+                    entity.update(cx, |this, cx| this.show_sidebar_view(view, window, cx));
+                }
+            })
+    }
+
     fn render_outside_sidebar(&self, cx: &mut Context<Self>) -> ChatSidebar {
         let sidebar = self
-            .sidebar_chrome("Outside aether", cx)
+            .sidebar_chrome("Aether", cx)
             .on_new_chat(
                 cx.listener(|this, _, window, cx| this.new_chat_in_current_project(window, cx)),
             )
             .new_chat_action(NewChat)
-            .count(self.external.len())
             .empty("No agents running outside aether");
         self.outside_rows(sidebar, cx)
     }
 
     fn render_direct_chats_sidebar(&self, cx: &mut Context<Self>) -> ChatSidebar {
         let mut sidebar = self
-            .sidebar_chrome("Direct Chats", cx)
+            .sidebar_chrome("Aether", cx)
             .on_new_chat(cx.listener(|this, _, window, cx| this.new_direct_chat(window, cx)));
 
         if let Some(ix) = self.renaming.filter(|_| !self.rename_in_tab) {

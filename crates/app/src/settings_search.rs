@@ -14,7 +14,7 @@ static SETTING_CATALOG: &[SettingItem] = &[
         tab: SettingsTab::BottomBar,
         title: "Visible entries",
         description: "Show or hide bottom bar navigation, usage, CPU, memory and clock.",
-        keywords: &["bottom", "status", "bar", "hide", "show", "terminal", "board", "archive"],
+        keywords: &["bottom", "status", "bar", "hide", "show", "terminal", "board", "notes"],
     },
     SettingItem {
         id: "bottom-bar-agents",

@@ -496,13 +496,24 @@ fn settings_saved_before_voice_keep_dictation_on() {
 }
 
 #[test]
-fn settings_saved_before_the_feature_toggles_keep_notes_and_news_on() {
+fn settings_saved_before_the_feature_toggles_keep_notes_on_and_news_off() {
     let mut json = serde_json::to_value(Settings::default()).unwrap();
     let fields = json.as_object_mut().unwrap();
     fields.remove("notes_enabled");
     fields.remove("hackernews_enabled");
     let settings = serde_json::from_value::<Settings>(json).unwrap();
-    assert!(settings.notes_enabled && settings.hackernews_enabled);
+    assert!(settings.notes_enabled && !settings.hackernews_enabled);
+}
+
+#[test]
+fn bottom_bar_starts_without_system_stats_clock_or_news() {
+    let settings = Settings::default();
+    assert_eq!(settings.bottom_bar_hidden, ["cpu", "memory", "clock"]);
+    assert!(!settings.hackernews_enabled);
+    let mut json = serde_json::to_value(&settings).unwrap();
+    json.as_object_mut().unwrap().remove("bottom_bar_hidden");
+    let older = serde_json::from_value::<Settings>(json).unwrap();
+    assert_eq!(older.bottom_bar_hidden, settings.bottom_bar_hidden);
 }
 
 #[test]

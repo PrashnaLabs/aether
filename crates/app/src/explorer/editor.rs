@@ -105,6 +105,99 @@ impl ChatApp {
             .into_any_element()
     }
 
+    /// Empty Notes page: what goes here and how to start one.
+    fn notes_empty_hero(
+        &mut self,
+        root: PathBuf,
+        muted: gpui_kit::Hsla,
+        accent: gpui_kit::Hsla,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        vec![
+            Icon::new(IconName::BookOpen).size(px(48.)).text_color(accent).into_any_element(),
+            div().text_lg().font_semibold().child("Pick a note or start one").into_any_element(),
+            div()
+                .text_sm()
+                .text_color(muted)
+                .child("Notes are Markdown files in your notes folder.")
+                .into_any_element(),
+            h_flex()
+                .gap_3()
+                .flex_wrap()
+                .justify_center()
+                .child(
+                    aether_ui::button("hero-new-note")
+                        .primary()
+                        .small()
+                        .icon(Lucide::FilePlus)
+                        .label("New note")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.new_note_here(root.clone(), window, cx)
+                        })),
+                )
+                .child(
+                    aether_ui::button("hero-search-notes")
+                        .ghost()
+                        .small()
+                        .icon(IconName::Search)
+                        .label("Search notes")
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.toggle_notes_search(window, cx)),
+                        ),
+                )
+                .into_any_element(),
+        ]
+    }
+
+    /// Empty file explorer: open a file by name or search the project.
+    fn files_empty_hero(
+        &mut self,
+        muted: gpui_kit::Hsla,
+        accent: gpui_kit::Hsla,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        vec![
+            Icon::new(IconName::FolderOpen).size(px(48.)).text_color(accent).into_any_element(),
+            div().text_lg().font_semibold().child("No file open").into_any_element(),
+            div()
+                .text_sm()
+                .text_color(muted)
+                .child("Pick a file in the tree, or open one by name.")
+                .into_any_element(),
+            h_flex()
+                .gap_3()
+                .flex_wrap()
+                .justify_center()
+                .child(
+                    aether_ui::button("hero-quick-open")
+                        .primary()
+                        .small()
+                        .icon(Lucide::FileSearch)
+                        .label("Quick Open")
+                        .children(
+                            Kbd::binding_for_action(&QuickOpen, None, window)
+                                .map(|k| k.appearance(false)),
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_quick_open(window, cx);
+                        })),
+                )
+                .child(
+                    aether_ui::button("hero-grep")
+                        .ghost()
+                        .small()
+                        .icon(IconName::Search)
+                        .label("Search in files")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.set_explorer_sidebar_tab(ExplorerSidebarTab::Grep, cx);
+                        })),
+                )
+                .into_any_element(),
+        ]
+    }
+
     /// Renders the editor canvas including tab bar, gutter, editor, and status bar.
     pub(crate) fn render_explorer_editor_canvas(
         &mut self,
@@ -131,6 +224,12 @@ impl ChatApp {
         let labels = explorer.tab_labels();
 
         if tabs.is_empty() {
+            let notes = self.page == crate::app::Page::Notes;
+            let hero = if notes {
+                self.notes_empty_hero(root.clone(), muted, folder_color, window, cx)
+            } else {
+                self.files_empty_hero(muted, folder_color, window, cx)
+            };
             // Empty state hero with continuous top bar
             return v_flex()
                 .flex_1()
@@ -142,10 +241,12 @@ impl ChatApp {
                         .height(px(40.))
                         .bg(sidebar_bg)
                         .border_color(border)
-                        .info(div().text_xs().text_color(muted).child("No open files"))
-                        .when(self.page == crate::app::Page::Notes, |bar| {
-                            bar.action(aether_ui::window_controls_gap(window))
-                        }),
+                        .info(div().text_xs().text_color(muted).child(if notes {
+                            "No open notes"
+                        } else {
+                            "No open files"
+                        }))
+                        .when(notes, |bar| bar.action(aether_ui::window_controls_gap(window))),
                 )
                 .child(
                     v_flex()
@@ -155,49 +256,7 @@ impl ChatApp {
                         .justify_center()
                         .gap_4()
                         .p_8()
-                        .child(
-                            Icon::new(IconName::FolderOpen).size(px(48.)).text_color(folder_color),
-                        )
-                        .child(div().text_lg().font_semibold().child("Project File Explorer"))
-                        .child(
-                            div()
-                                .text_sm()
-                                .text_color(muted)
-                                .child("Select a file from the explorer or use Quick Open."),
-                        )
-                        .child(
-                            h_flex()
-                                .gap_3()
-                                .flex_wrap()
-                                .justify_center()
-                                .child(
-                                    aether_ui::button("hero-quick-open")
-                                        .primary()
-                                        .small()
-                                        .icon(Lucide::FileSearch)
-                                        .label("Quick Open")
-                                        .children(
-                                            Kbd::binding_for_action(&QuickOpen, None, window)
-                                                .map(|k| k.appearance(false)),
-                                        )
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.open_quick_open(window, cx);
-                                        })),
-                                )
-                                .child(
-                                    aether_ui::button("hero-grep")
-                                        .ghost()
-                                        .small()
-                                        .icon(IconName::Search)
-                                        .label("Workspace Grep")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.set_explorer_sidebar_tab(
-                                                ExplorerSidebarTab::Grep,
-                                                cx,
-                                            );
-                                        })),
-                                ),
-                        ),
+                        .children(hero),
                 )
                 .into_any_element();
         }

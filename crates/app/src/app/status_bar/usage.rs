@@ -195,6 +195,19 @@ fn pct_text(id: String, pct: f32, cx: &App) -> Div {
         .child(format!("{pct:.0}%"))
 }
 
+/// Spoken and tooltip text for one provider's gauge, e.g. "Claude, 63% used, resets in 12h 12m".
+pub(super) fn gauge_text(p: Provider, pct: Option<f32>, reset: &str) -> String {
+    let reset = if reset.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+        format!("resets in {reset}")
+    } else {
+        reset.to_string()
+    };
+    match pct {
+        Some(pct) => format!("{}, {pct:.0}% used, {reset}", p.label()),
+        None => format!("{}, {reset}", p.label()),
+    }
+}
+
 pub(super) fn divider(cx: &App) -> Div {
     div().h(px(1.)).mx(px(8.)).my(px(4.)).bg(cx.theme().border)
 }
@@ -269,6 +282,13 @@ impl ChatApp {
             .filter(|(p, _, _)| !self.settings.bottom_bar_hidden_agents.contains(p))
             .collect();
         let empty = items.is_empty();
+        let aria = if empty {
+            "Usage".to_string()
+        } else {
+            let parts: Vec<String> =
+                items.iter().map(|(p, _, (pct, reset, _))| gauge_text(*p, *pct, reset)).collect();
+            format!("Usage: {}", parts.join("; "))
+        };
         let open_view = view.clone();
         let strip = h_flex()
             .id("usage-strip")
@@ -276,7 +296,7 @@ impl ChatApp {
             .track_focus(&self.usage_pop.strip)
             .tab_index(0)
             .role(Role::Button)
-            .aria_label("Usage")
+            .aria_label(aria)
             .px(px(6.))
             .py(px(2.))
             .corner(px(4.))
@@ -302,7 +322,13 @@ impl ChatApp {
                         )
                     })
                     .children(items.into_iter().map(|(p, _, (pct, reset, label))| {
+                        let tip = SharedString::from(gauge_text(p, pct, &reset));
                         h_flex()
+                            .id(SharedString::from(format!("usage-strip-item-{}", p.key())))
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(tip.clone())
+                                    .build(window, cx)
+                            })
                             .flex_none()
                             .items_center()
                             .gap(px(4.))
@@ -430,10 +456,7 @@ impl ChatApp {
         let key = p.key();
         let view = view.clone();
         let muted = theme.muted_foreground;
-        let label = match pct {
-            Some(pct) => format!("{}, {pct:.0}% used, {reset}", p.label()),
-            None => format!("{}, {reset}", p.label()),
-        };
+        let label = gauge_text(p, pct, &reset);
         let name_row = h_flex()
             .gap_2()
             .items_center()

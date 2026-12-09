@@ -259,6 +259,17 @@ impl RenderOnce for ChatSidebar {
                         }
                     }),
             )
+            .when_some(self.switcher, |sidebar, switcher| {
+                sidebar.child(
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .px_3()
+                        .pt_1()
+                        .debug_selector(|| "sidebar-views".into())
+                        .child(switcher),
+                )
+            })
             .child(
                 v_flex()
                     .id("sidebar-body")
