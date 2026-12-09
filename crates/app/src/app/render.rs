@@ -250,6 +250,9 @@ impl Render for ChatApp {
                 this.toggle_hackernews_page(window, cx)
             }))
             .on_action(cx.listener(|this, _: &ToggleWatchList, _, cx| this.toggle_watch_list(cx)))
+            .on_action(cx.listener(|this, _: &crate::actions::NextWaitingChat, window, cx| {
+                this.select_next_waiting(window, cx)
+            }))
             .on_action(cx.listener(|this, _: &BackToChat, window, cx| {
                 if this.page == Page::Org && this.org.overlay != crate::org::OrgOverlay::None {
                     this.org.overlay = crate::org::OrgOverlay::None;

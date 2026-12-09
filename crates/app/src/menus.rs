@@ -73,6 +73,7 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Command Menu", ToggleCommandMenu),
             MenuItem::action("Usage", OpenUsage),
             MenuItem::action("Tasks Board", OpenBoard),
+            MenuItem::action("Next Chat That Needs You", crate::actions::NextWaitingChat),
         ]),
         Menu::new("Window").items([
             MenuItem::action("Minimize", Minimize),

@@ -367,6 +367,17 @@ impl ChatApp {
         .detach();
     }
 
+    /// Opens the next chat, after the active one, that waits on you (an approval,
+    /// question or plan). Does nothing when none does.
+    pub(crate) fn select_next_waiting(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = super::now_ms();
+        let waiting: Vec<bool> =
+            self.chats.iter().map(|c| !c.archived && c.status(now).is_waiting()).collect();
+        if let Some(ix) = next_waiting(&waiting, self.active) {
+            self.select(ix, window, cx);
+        }
+    }
+
     pub fn select(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.chats[ix].id;
         self.chats[ix].unseen = ChatStatus::Idle;
@@ -757,6 +768,13 @@ impl ChatApp {
         self.sessions_made += 1;
         format!("chat-{}", self.sessions_made)
     }
+}
+
+/// First index after `active` whose flag is set, wrapping around; `active`
+/// itself only when it's the only one.
+pub(crate) fn next_waiting(waiting: &[bool], active: usize) -> Option<usize> {
+    let n = waiting.len();
+    (1..=n).map(|step| (active + step) % n).find(|&ix| waiting[ix])
 }
 
 #[cfg(test)]

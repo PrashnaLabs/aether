@@ -617,6 +617,13 @@ impl ChatApp {
                 .into_iter()
                 .chain([
                     (
+                        item("Next chat that needs you")
+                            .icon(gpui_kit::assets::IconName::Bell)
+                            .keywords(["waiting", "approval", "question", "needs", "jump"])
+                            .action(Box::new(crate::actions::NextWaitingChat)),
+                        None,
+                    ),
+                    (
                         item("Tasks board")
                             .icon(gpui_kit::assets::IconName::LayoutDashboard)
                             .keywords(["kanban", "tasks", "cards", "todo"])

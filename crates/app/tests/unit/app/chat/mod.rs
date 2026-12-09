@@ -346,3 +346,14 @@ fn native_context_estimate_counts_utf8_and_attachments_before_seen() {
     assert_eq!(native_context_estimate(&messages, 1, 1), text + 8_192 + 4_096);
     assert_eq!(native_context_estimate(&messages, 1, 0), 0);
 }
+
+#[test]
+fn next_waiting_wraps_past_the_active_chat() {
+    let w = [false, true, false, true];
+    assert_eq!(next_waiting(&w, 1), Some(3), "skips the active one");
+    assert_eq!(next_waiting(&w, 3), Some(1), "wraps to the start");
+    assert_eq!(next_waiting(&w, 0), Some(1));
+    assert_eq!(next_waiting(&[false, true], 1), Some(1), "only the active one waits");
+    assert_eq!(next_waiting(&[false, false], 0), None);
+    assert_eq!(next_waiting(&[], 0), None);
+}
