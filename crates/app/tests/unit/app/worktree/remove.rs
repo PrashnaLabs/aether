@@ -73,3 +73,48 @@ fn busy_notice_names_setup_or_a_running_agent() {
         "\u{201c}Fix bug\u{201d} is still working in this worktree. Stop it, then remove the worktree."
     );
 }
+
+#[gpui_kit::test]
+fn confirmed_remove_rechecks_for_a_chat_that_moved_in(cx: &mut gpui_kit::TestAppContext) {
+    use crate::app::{Agent, Settings, chat_with};
+    cx.update(gpui_kit::init);
+    let (root, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| {
+            let mut app = ChatApp::with_state(
+                Agent::new().unwrap(),
+                Settings::default(),
+                None,
+                None,
+                false,
+                window,
+                cx,
+            );
+            let mut owner = chat_with("owner", &["q", "a"]);
+            (owner.id, owner.provider) = (1, Provider::Claude);
+            (owner.project, owner.worktree_path) = ("/tmp/proj".into(), "/tmp/wt/fix".into());
+            owner.cwd = owner.worktree_path.clone();
+            app.chats = vec![owner];
+            app
+        });
+        gpui_kit::base::Root::new(view, window, cx)
+    });
+    let app = cx.update(|_, cx| root.read(cx).view().clone().downcast::<ChatApp>().unwrap());
+    let target = RemoveTarget {
+        path: PathBuf::from("/tmp/wt/fix"),
+        project: PathBuf::from("/tmp/proj"),
+        chat: Some(1),
+    };
+    cx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            // after the confirm dialog opened, a lead put a child in the worktree
+            let mut child = chat_with("child", &["q", "a"]);
+            (child.id, child.provider) = (2, Provider::Claude);
+            (child.project, child.cwd) = ("/tmp/proj".into(), "/tmp/wt/fix/sub".into());
+            app.chats.push(child);
+            app.run_remove(target, false, RemoveCheck::default(), false, window, cx);
+            assert!(app.removing.is_empty(), "removal must not start");
+            assert!(app.chats[0].worktree_job.is_none());
+            assert_eq!(app.chats[0].worktree_path, "/tmp/wt/fix");
+        })
+    });
+}

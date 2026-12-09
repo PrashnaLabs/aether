@@ -56,27 +56,10 @@ impl ChatApp {
         if self.removing.contains(&path) {
             return;
         }
-        let users = self.worktree_users(&path);
-        let busy = users.iter().find(|&&ix| {
-            self.chats[ix].cancel.is_some()
-                || self.chats[ix].worktree_job.is_some()
-                || self.chats[ix].setup.is_some()
-                || self.locked(ix)
-        });
-        if let Some(&ix) = busy {
-            let chat = &self.chats[ix];
-            let (title, text) = busy_notice(&chat.title, chat.setup.is_some());
-            return notice(title, text, window, cx);
-        }
-        let owner =
-            users.iter().copied().find(|&ix| Path::new(&self.chats[ix].worktree_path) == path);
-        if let Some(&ix) = users.iter().find(|&&ix| Some(ix) != owner) {
-            let text = format!(
-                "“{}” also works in this worktree. Delete that chat first, then remove the worktree.",
-                self.chats[ix].title
-            );
-            return notice("Another chat uses this worktree", text, window, cx);
-        }
+        let owner = match self.remove_blocker(&path) {
+            Ok(owner) => owner,
+            Err((title, text)) => return notice(title, text, window, cx),
+        };
         let target = RemoveTarget { path, project, chat: owner.map(|ix| self.chats[ix].id) };
         self.set_removing(&target, Some(WorktreeJob::Checking));
         let check = self.agent.check_worktree(target.path.clone(), target.project.clone());
@@ -94,6 +77,32 @@ impl ChatApp {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Why the worktree at `path` can't go right now: a chat in it is running,
+    /// or a second chat works there. Else the chat bound to it, if any.
+    fn remove_blocker(&self, path: &Path) -> Result<Option<usize>, (&'static str, String)> {
+        let users = self.worktree_users(path);
+        let busy = users.iter().find(|&&ix| {
+            self.chats[ix].cancel.is_some()
+                || self.chats[ix].worktree_job.is_some()
+                || self.chats[ix].setup.is_some()
+                || self.locked(ix)
+        });
+        if let Some(&ix) = busy {
+            let chat = &self.chats[ix];
+            return Err(busy_notice(&chat.title, chat.setup.is_some()));
+        }
+        let owner =
+            users.iter().copied().find(|&ix| Path::new(&self.chats[ix].worktree_path) == path);
+        if let Some(&ix) = users.iter().find(|&&ix| Some(ix) != owner) {
+            let text = format!(
+                "“{}” also works in this worktree. Delete that chat first, then remove the worktree.",
+                self.chats[ix].title
+            );
+            return Err(("Another chat uses this worktree", text));
+        }
+        Ok(owner)
     }
 
     fn set_removing(&mut self, target: &RemoveTarget, job: Option<WorktreeJob>) {
@@ -227,6 +236,11 @@ impl ChatApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // the dialog stayed open a while: a lead or a queued message may have
+        // started a turn here, or put another chat in this worktree, since
+        if let Err((title, text)) = self.remove_blocker(&target.path) {
+            return notice(title, text, window, cx);
+        }
         self.set_removing(&target, Some(WorktreeJob::Removing));
         if let Some(id) = target.chat {
             // its idle CLI session runs in the folder that's going away
