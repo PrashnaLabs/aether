@@ -184,7 +184,8 @@ impl ChatApp {
         let (top, upstream, local) =
             (status.top.clone(), status.upstream.clone(), status.branch.clone());
         if self.gh == Some(GhState::Ready) {
-            let args = ["pr", "create", "--web"].map(String::from).to_vec();
+            // --fill drafts title and body from the branch's commits; the browser still asks first
+            let args = ["pr", "create", "--web", "--fill"].map(String::from).to_vec();
             let task =
                 cx.background_executor().spawn(async move { gh::run(&top, &args, gh::QUICK) });
             cx.spawn(async move |this, cx| {
