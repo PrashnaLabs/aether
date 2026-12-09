@@ -425,6 +425,27 @@ impl Notice {
             detail: None,
         }
     }
+
+    /// MCP server status the context panel already lists: sign-in prompts with no link
+    /// to follow, and servers that failed to start. The transcript leaves these out.
+    pub fn is_mcp_status(&self) -> bool {
+        match self.kind {
+            NoticeKind::McpAuth => self.url.is_none() && self.state != NoticeState::Failed,
+            NoticeKind::Warning => self
+                .text
+                .strip_prefix(MCP_FAILED_PREFIX)
+                .is_some_and(|rest| rest.ends_with(MCP_FAILED_SUFFIX)),
+            _ => false,
+        }
+    }
+}
+
+const MCP_FAILED_PREFIX: &str = "MCP server ";
+const MCP_FAILED_SUFFIX: &str = " failed to start";
+
+/// Warning a CLI chat gets when one of its MCP servers fails to start.
+pub fn mcp_failed_text(server: &str) -> String {
+    format!("{MCP_FAILED_PREFIX}{server}{MCP_FAILED_SUFFIX}")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -867,3 +867,30 @@ fn sent_settings_round_trip_and_old_messages_load_without_them() {
     let restored: Message = serde_json::from_value(value).unwrap();
     assert_eq!(restored.sent_with, None);
 }
+
+#[test]
+fn mcp_server_status_stays_out_of_the_transcript() {
+    let mut m = Message::assistant();
+    let auth =
+        |id: &str| Notice::new(id, NoticeKind::McpAuth, format!("{id} needs you to sign in"));
+    m.steps = vec![
+        Step::Notice(auth("mcp-slack")),
+        Step::Notice(Notice::new(
+            "warning-1",
+            NoticeKind::Warning,
+            aether_core::mcp_failed_text("plugin:sales:gmail"),
+        )),
+        // a link to follow or a failed sign-in is still worth a row
+        Step::Notice(Notice { url: Some("https://example.com/auth".into()), ..auth("mcp-drive") }),
+        Step::Notice(Notice { state: NoticeState::Failed, ..auth("mcp-figma") }),
+        Step::Notice(Notice::new("warning-4", NoticeKind::Warning, "Output limit reached")),
+    ];
+    m.finish();
+    let blocks = reply_blocks(&m, &view(false, true, false, &|_| false));
+    for hidden in [0, 1] {
+        assert!(!blocks.contains(&Block::Notice(hidden)), "{hidden} shown: {blocks:?}");
+    }
+    for shown in [2, 3, 4] {
+        assert!(blocks.contains(&Block::Notice(shown)), "{shown} hidden: {blocks:?}");
+    }
+}

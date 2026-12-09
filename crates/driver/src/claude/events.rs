@@ -63,7 +63,7 @@ pub(crate) fn mcp_updates(servers: &Value) -> Vec<Update> {
         let name = server["name"].as_str().unwrap_or_default();
         match server["status"].as_str() {
             Some("failed") => {
-                out.push(Update::Warning(format!("MCP server {name} failed to start")));
+                out.push(Update::Warning(aether_core::mcp_failed_text(name)));
             }
             Some("needs-auth") => {
                 let text =

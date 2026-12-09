@@ -224,6 +224,8 @@ pub fn reply_blocks(m: &Message, view: &ReplyView) -> Vec<Block> {
             Some(Step::Notice(_)) if booting && startup.first() == Some(&i) => {
                 Block::Startup(startup.clone())
             }
+            // the context panel lists MCP servers and their sign-in state
+            Some(Step::Notice(n)) if n.is_mcp_status() => continue,
             Some(Step::Notice(n))
                 if n.kind == NoticeKind::Startup && (booting || n.state != NoticeState::Failed) =>
             {
