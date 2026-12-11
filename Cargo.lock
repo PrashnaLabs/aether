@@ -410,6 +410,7 @@ dependencies = [
  "aether-core",
  "aether-ui",
  "alacritty_terminal",
+ "futures",
  "gpui-kit",
  "sysinfo",
 ]

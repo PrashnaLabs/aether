@@ -125,14 +125,12 @@ fn color_request_returns_active_theme_fg_and_bg() {
     assert_eq!(palette.index(257), rgb(0x1e1e2e)); // OSC 11 background
 }
 
-#[test]
-fn session_update_theme_updates_palette_and_flags_dirty() {
-    use super::super::palette::rgb;
-    let initial_palette = Palette::new(true, rgb(0x111111), rgb(0x222222));
-    let new_palette = Palette::new(false, rgb(0x333333), rgb(0x444444));
-    let (tx, rx) = mpsc::channel();
+/// A session without a PTY thread; events are sent through its listener by hand.
+fn idle_session(palette: Palette) -> (Session, Arc<Shared>) {
+    let (tx, notices) = mpsc::channel();
     let shared = Arc::new(Shared {
         dirty: AtomicBool::new(false),
+        waker: AtomicWaker::new(),
         exited: AtomicBool::new(false),
         notices: tx,
         pty: OnceLock::new(),
@@ -142,7 +140,7 @@ fn session_update_theme_updates_palette_and_flags_dirty() {
             cell_width: 10,
             cell_height: 10,
         }),
-        palette: Mutex::new(initial_palette),
+        palette: Mutex::new(palette),
         #[cfg(windows)]
         job: Mutex::new(None),
     });
@@ -153,18 +151,50 @@ fn session_update_theme_updates_palette_and_flags_dirty() {
         term,
         shell: "test".into(),
         shared: shared.clone(),
-        notices: rx,
+        notices,
         pid: 0,
         master: -1,
         io: None,
     };
+    (session, shared)
+}
+
+#[test]
+fn session_update_theme_updates_palette_and_flags_dirty() {
+    use super::super::palette::rgb;
+    let (session, shared) = idle_session(Palette::new(true, rgb(0x111111), rgb(0x222222)));
     assert!(!session.take_dirty());
-    session.update_theme(new_palette);
+    session.update_theme(Palette::new(false, rgb(0x333333), rgb(0x444444)));
     assert!(session.take_dirty());
     assert_eq!(shared.palette.lock().unwrap().index(256), rgb(0x333333));
     assert_eq!(shared.palette.lock().unwrap().index(257), rgb(0x444444));
     // no PTY thread: never killpg(0), our own group
     assert!(!session.terminate());
+}
+
+#[test]
+fn output_wakes_whoever_awaits_a_change() {
+    use super::super::palette::rgb;
+    use futures::FutureExt;
+    let (session, shared) = idle_session(Palette::new(true, rgb(0x111111), rgb(0x222222)));
+    let pty = Listener(shared);
+    assert!(session.changed().now_or_never().is_none());
+
+    // output from the PTY thread ends a wait already under way
+    let (changed, done) = (session.changed(), mpsc::channel());
+    let waiting = std::thread::spawn(move || {
+        futures::executor::block_on(changed);
+        let _ = done.0.send(());
+    });
+    std::thread::sleep(Duration::from_millis(20));
+    pty.send_event(Event::Wakeup);
+    assert!(done.1.recv_timeout(Duration::from_secs(5)).is_ok(), "output never woke the wait");
+    waiting.join().unwrap();
+
+    // and output from before the wait isn't missed
+    assert!(session.changed().now_or_never().is_some());
+    assert!(session.take_dirty());
+    assert!(session.changed().now_or_never().is_none());
 }
 
 #[cfg(unix)]

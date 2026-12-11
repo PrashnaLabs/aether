@@ -16,4 +16,5 @@ sysinfo = { version = "0.31", default-features = false, features = ["system"] }
 aether-core.workspace = true
 aether-ui.workspace = true
 alacritty_terminal.workspace = true
+futures.workspace = true
 gpui-kit.workspace = true
