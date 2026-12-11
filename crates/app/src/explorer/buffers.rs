@@ -161,7 +161,7 @@ impl ChatApp {
             return;
         }
         if self.page != crate::app::Page::Notes {
-            self.open_explorer_panel(window, cx);
+            self.open_explorer_files(window, cx);
         }
         let refocus = self.explorer_editor_focused(window, cx);
         let name = file_name(&path);

@@ -14,7 +14,7 @@ use gpui_kit::{
 use crate::actions::{SearchWorkspace, key_hint};
 use crate::app::{ChatApp, ChatViewMode, Page, format_time};
 use crate::git_panel::changed_files;
-use crate::side_panel::SideTab;
+use crate::side_panel::{SideTab, Surface};
 
 mod buffers;
 mod diff_tree;
@@ -102,6 +102,7 @@ impl ChatApp {
         self.git.open.insert(chat.id);
         let host = self.host_of(window);
         self.set_side_tab(host, SideTab::Explorer);
+        self.reveal_right_explorer(cx);
         if self.explorer_view == ExplorerView::Diff {
             self.explorer_view = ExplorerView::Files;
         }
@@ -121,6 +122,15 @@ impl ChatApp {
         }
         self.focus_composer(window, cx);
         cx.notify();
+    }
+
+    /// Shows the explorer on its files, leaving Changes or a diff, so an opened file is in view.
+    pub(crate) fn open_explorer_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_explorer_panel(window, cx);
+        self.explorer_view = ExplorerView::Files;
+        if self.right_surface == Some(Surface::Review) {
+            self.right_surface = Some(Surface::Files);
+        }
     }
 
     /// Opens `path` in this chat's explorer, switching to it first.
@@ -144,7 +154,7 @@ impl ChatApp {
         cx: &mut Context<Self>,
     ) {
         if path.is_dir() {
-            self.open_explorer_panel(window, cx);
+            self.open_explorer_files(window, cx);
             self.active_project_explorer(cx).update(cx, |exp, _| exp.reveal(&path));
             cx.notify();
         } else {
