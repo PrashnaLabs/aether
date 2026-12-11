@@ -1,5 +1,6 @@
 use gpui::{
-    App, IntoElement, ListState, ParentElement as _, SharedString, Styled as _, Window, div,
+    AnyElement, App, IntoElement, ListState, ParentElement as _, SharedString, Styled as _, Window,
+    div,
 };
 
 use std::{
@@ -235,7 +236,8 @@ impl ParsedDocument {
             return div().children(self.blocks.iter().enumerate().map(move |(ix, node)| {
                 let is_last = ix + 1 == blocks_len;
                 let (is_first, prev) = flow_position(&self.blocks, ix);
-                node.render_block(
+                render_top_level(
+                    node,
                     NodeRenderOptions {
                         ix,
                         is_last,
@@ -267,24 +269,47 @@ impl ParsedDocument {
                 move |ix, window, cx| {
                     let is_last = ix + 1 == blocks.len();
                     let (is_first, prev) = flow_position(&blocks, ix);
-                    blocks[ix]
-                        .render_block(
-                            NodeRenderOptions {
-                                ix,
-                                is_last,
-                                is_first,
-                                prev,
-                                ..options
-                            },
-                            &node_cx,
-                            window,
-                            cx,
-                        )
-                        .into_any_element()
+                    render_top_level(
+                        &blocks[ix],
+                        NodeRenderOptions {
+                            ix,
+                            is_last,
+                            is_first,
+                            prev,
+                            ..options
+                        },
+                        &node_cx,
+                        window,
+                        cx,
+                    )
                 }
             })
             .size_full(),
         )
+    }
+}
+
+/// A top-level block, its text held to [`TextViewStyle::text_width`].
+///
+/// [`TextViewStyle::text_width`]: crate::text::TextViewStyle::text_width
+fn render_top_level(
+    node: &BlockNode,
+    options: NodeRenderOptions,
+    node_cx: &NodeContext,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let block = node.render_block(options, node_cx, window, cx);
+    let is_text = matches!(
+        node,
+        BlockNode::Paragraph(_)
+            | BlockNode::Heading { .. }
+            | BlockNode::List { .. }
+            | BlockNode::Blockquote { .. }
+    );
+    match node_cx.style.text_width().filter(|_| is_text) {
+        Some(width) => div().max_w(width).child(block).into_any_element(),
+        None => block.into_any_element(),
     }
 }
 

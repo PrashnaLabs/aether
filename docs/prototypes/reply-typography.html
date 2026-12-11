@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYPE: Aether reply typography</title>
+<!--
+  PROTOTYPE, throwaway. Question: how should agent replies be set?
+  "Current" copies the app's real metrics at the 16 px UI font: gpui's 1.618 line height,
+  CONTENT_WIDTH 760, vendor/gpui-base/src/text/node.rs heading_metrics, 13 px Menlo code.
+  Every control maps to something TextView can do. No letter spacing: gpui has none.
+-->
+<style>
+:root{--bg:#0a0a0a;--panel:#111;--raised:#262626;--line:#262626;--fg:#fafafa;--muted:#a3a3a3;--link:#60a5fa;--green:#4ade80;--violet:#c084fc;--orange:#fb923c}
+[data-theme=light]{--bg:#fff;--panel:#fafafa;--raised:#f5f5f5;--line:#e5e5e5;--fg:#0a0a0a;--muted:#6b6b6b;--link:#2563eb;--green:#15803d;--violet:#9333ea;--orange:#c2410c}
+*,*::before{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:grid;grid-template-columns:minmax(0,1fr) 312px;background:var(--bg);color:var(--fg);font:13px/1.45 -apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+
+main{overflow-y:auto;padding:28px 32px 96px}
+.reply{margin:0 auto;max-width:760px;font:var(--wt) var(--fs)/var(--lh) var(--ff);color:color-mix(in srgb,var(--fg) var(--ink),var(--bg))}
+.ask{width:fit-content;max-width:75%;margin:0 0 32px auto;padding:8px 14px;border-radius:12px;background:var(--raised);font:16px/1.618 -apple-system,system-ui,sans-serif}
+.turn{margin:0 auto;max-width:760px}
+.reply>*{max-width:var(--w);margin:0 0 var(--gap)}
+[data-wide=full]>:is(pre,.scroll){max-width:none}
+.reply>*:last-child{margin-bottom:0}
+.reply h1,.reply h2,.reply h3{font-family:var(--hf);font-weight:var(--hw);line-height:1.35;margin:calc(1em*var(--ht)) 0 .35em}
+.reply h1{font-size:var(--h1);line-height:1.25;--ht:calc(1.1*var(--hs))}
+.reply h2{font-size:var(--h2);--ht:calc(1.6*var(--hs))}
+.reply h3{font-size:var(--h3);--ht:calc(1.4*var(--hs))}
+.reply>:first-child{margin-top:0}
+/* the app collapses the gap above a heading into the paragraph gap before it, like CSS */
+.reply ul,.reply ol{list-style:none;padding:0;counter-reset:n}
+.reply li{position:relative;padding-left:1.4em}
+.reply li+li{margin-top:.25em}
+.reply li::before{content:"•";position:absolute;left:0;width:1.4em;padding-right:.42em;text-align:right;color:var(--muted)}
+.reply ol li::before{counter-increment:n;content:counter(n) "."}
+.reply ol li::before{white-space:nowrap}
+.reply strong{font-weight:700}
+.reply a{color:var(--link);text-decoration:none}
+.reply code{font-family:Menlo,monospace;font-size:.875em}
+[data-inline=chip] code{background:var(--raised)}
+[data-inline=tint] code{color:var(--orange)}
+.reply pre{position:relative;padding:32px 16px 14px;border:1px solid var(--line);border-radius:9px;background:var(--raised);overflow-x:auto;font:var(--cs)/var(--cl) Menlo,monospace}
+.reply pre::before{content:attr(data-lang);position:absolute;top:8px;right:12px;font:12px/16px -apple-system,sans-serif;color:var(--muted)}
+.reply pre code{all:unset}
+.k{color:var(--violet)}.s{color:var(--green)}.c{color:var(--muted)}
+.reply blockquote{padding-left:.9em;border-left:2px solid var(--line);color:var(--muted)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
+.reply table{width:100%;border-collapse:collapse;font-size:calc(var(--fs)*14/15)}
+.reply th,.reply td{padding:6px 12px;text-align:left;border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+.reply th{font-weight:400;color:var(--muted)}
+.reply tr>:last-child{border-right:0}.reply tr:last-child td{border-bottom:0}
+.ghost{position:absolute;left:32px;right:344px;visibility:hidden;pointer-events:none}
+
+aside{overflow-y:auto;border-left:1px solid var(--line);background:var(--panel);padding:16px 16px 24px}
+aside section{padding:14px 0;border-top:1px solid var(--line)}
+aside section:first-of-type{border-top:0;padding-top:0}
+h4{margin:0 0 8px;font-size:13px;font-weight:600}
+.seg{display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--raised)}
+.seg button{flex:1;min-height:28px;padding:3px 8px;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer;white-space:nowrap}
+.seg button:hover{color:var(--fg)}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--fg);font-weight:500}
+.seg+.seg{margin-top:8px}
+#why{margin:8px 0 0;min-height:4.4em;color:var(--muted)}
+.row{display:grid;grid-template-columns:92px 1fr 58px;align-items:center;gap:8px;min-height:30px}
+.row output{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.row select{grid-column:2/4;min-width:0;height:28px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+input[type=range]{width:100%;margin:0;accent-color:var(--link)}
+dl{display:grid;grid-template-columns:1fr auto;gap:4px 8px;margin:0}
+dt{color:var(--muted)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.copy{width:100%;min-height:34px;border:0;border-radius:8px;background:var(--fg);color:var(--bg);font-weight:500;cursor:pointer}
+.copy:hover{opacity:.9}
+@media(max-width:820px){body{display:block;height:auto}aside{border-left:0;border-top:1px solid var(--line)}main{padding:20px 16px 32px}.ghost{right:16px;left:16px}}
+</style>
+</head>
+<body>
+<main id="main"></main>
+<aside aria-label="Type settings">
+  <section>
+    <div class="seg" id="presets" role="group" aria-label="Starting point"></div>
+    <p id="why"></p>
+    <div class="seg" id="ab" role="group" aria-label="Compare"></div>
+  </section>
+  <section><h4>Body</h4><div id="g-body"></div></section>
+  <section><h4>Headings</h4><div id="g-head"></div></section>
+  <section><h4>Code</h4><div id="g-code"></div></section>
+  <section><h4>Measured</h4><dl id="stats"></dl></section>
+  <section>
+    <h4>Preview</h4>
+    <div class="seg" id="sample" role="group" aria-label="Sample reply"></div>
+    <div class="seg" id="theme" role="group" aria-label="Theme"></div>
+  </section>
+  <button class="copy" id="copy">Copy these settings</button>
+</aside>
+<script>
+const SYS='-apple-system, system-ui, sans-serif';
+const FONTS={'System (SF Pro)':SYS,'Helvetica Neue':'"Helvetica Neue"','Avenir Next':'"Avenir Next"','Optima':'Optima','Charter':'Charter','Georgia':'Georgia'};
+const CURRENT={font:'System (SF Pro)',size:16,lh:1.62,weight:400,ink:100,width:760,gap:12,hfont:'Same as body',hsize:1,hweight:600,hspace:1,code:13,codelh:1.6,inline:'chip',wide:'full'};
+const PRESETS={
+  Current:[CURRENT,'What Aether draws today.'],
+  Compact:[{...CURRENT,size:14.5,lh:1.5,width:640,gap:10,hsize:.6,code:12.5,codelh:1.5},'Fits more on screen. Smaller text, tighter lines, quieter headings.'],
+  Reader:[{...CURRENT,size:16,lh:1.56,ink:92,width:620,gap:16,hsize:.75,hspace:1.1,codelh:1.55},'For long answers. Shorter lines, clear breaks between paragraphs, slightly softened text.'],
+  Serif:[{...CURRENT,font:'Charter',size:17,lh:1.54,ink:94,width:630,gap:16,hfont:'System (SF Pro)',hsize:.65,hspace:1.1,codelh:1.55},'Sets replies apart from the interface. Breaks the one-family rule in docs/ux-rubric.md.'],
+};
+const CONTROLS={
+  'g-body':[['font','Font',Object.keys(FONTS)],['size','Size',13,20,.5,v=>v+' px'],['lh','Line height',1.3,1.8,.02,v=>v.toFixed(2)],
+    ['weight','Weight',{400:'Regular',500:'Medium'}],['ink','Text strength',70,100,1,v=>v+'%'],['width','Text width',480,760,10,v=>v+' px'],['gap','Paragraphs',4,28,1,v=>v+' px']],
+  'g-head':[['hfont','Font',['Same as body',...Object.keys(FONTS)]],['hsize','Size steps',0,1.2,.05,v=>Math.round(v*100)+'%'],['hweight','Weight',{500:'Medium',600:'Semibold',700:'Bold'}],['hspace','Space above',.5,1.6,.05,v=>Math.round(v*100)+'%']],
+  'g-code':[['code','Block size',11,16,.5,v=>v+' px'],['codelh','Line height',1.3,1.8,.05,v=>v.toFixed(2)],['inline','Inline',{chip:'Grey chip',tint:'Colour only',plain:'Plain'}],['wide','Blocks, tables',{full:'Full column',text:'Same width as text'}]],
+};
+const SAMPLES={
+Mixed:['why is the terminal slow?',`
+<h1>Terminal latency</h1>
+<p>The terminal was slow because it checked for shell output on a timer. Every 24 ms, <code>ensure_polling</code> in <a href="#">crates/terminal/src/view/mod.rs</a> asked whether anything had changed, so each keystroke waited for the next check before it could appear.</p>
+<h2>What changed</h2>
+<p>The session now wakes the view as soon as bytes arrive. <strong>Typing feels immediate</strong>, and an idle terminal does less work than before.</p>
+<ul><li><code>Session::changed()</code> completes when the shell writes something.</li><li>Bursts of output are grouped into 8 ms windows, so a long build log does not redraw for every line.</li><li>While find is open the old 24 ms pace stays, because search rescans the scrollback each time.</li></ul>
+<pre data-lang="rust"><code><span class="k">let</span> changed = session.changed();
+<span class="k">let</span> timer = cx.background_executor().timer(POLL);
+select(changed, timer).<span class="k">await</span>;
+
+<span class="c">// Group a burst of output into one redraw.</span>
+this.update(cx, |view, cx| view.tick(cx))?;</code></pre>
+<h3>Echo delay, measured</h3>
+<div class="scroll"><table><tr><th>Build</th><th>Median</th><th>95th percentile</th></tr><tr><td>Timer</td><td>13.93 ms</td><td>26.52 ms</td></tr><tr><td>Wake on output</td><td>0.04 ms</td><td>0.93 ms</td></tr></table></div>
+<h2>Still slow</h2>
+<ol><li>A new tab still waits for the shell to start. Plugins loaded in <code>.zshrc</code> add to that.</li><li>Each terminal update also redraws the sidebar and the chat.</li></ol>
+<blockquote>The frame rate on screen is not confirmed yet. The window was covered during the test.</blockquote>
+<p>Next I would stop the sidebar redrawing with the terminal. Want me to do that?</p>`],
+Prose:['explain how the two layouts differ',`
+<p>Both layouts keep the conversation on the left and put everything else in a panel on the right. They differ in who decides whether that panel is there. In Split it is always docked, so the space it takes never changes and the chat column keeps one width all day. In Sidebar you can fold it down to a narrow rail of icons and bring it back when you need it.</p>
+<p>That freedom has a cost. When the panel is folded, anything the app wants to show you there has nowhere to go. Opening a file used to load it into the hidden panel and stop, which looked exactly like a click that did nothing. The app now unfolds the panel first, so the file you asked for is the thing you see.</p>
+<p>If you mostly read replies and only sometimes open a file, Sidebar is the better fit, because the chat gets the full window the rest of the time. If you review diffs while the agent is still writing, choose Split. You will look at the panel often enough that folding it away only adds clicks.</p>
+<p>Tabbed is the third option and works differently: the conversation, files, terminal and browser share one area, and you switch between them. It suits a small screen, or a window you keep narrow beside an editor.</p>`],
+Short:['did the tests pass?',`
+<p>Yes. 961 passed, none failed. I skipped the Hacker News client tests, which the <code>Makefile</code> marks as flaky on macOS.</p>
+<p>The fix is in <a href="#">side_panel.rs</a> and is not committed yet.</p>`],
+};
+const $=id=>document.getElementById(id);
+let state={...CURRENT},view='yours',sample='Mixed',preset='Current';
+try{const h=JSON.parse(decodeURIComponent(location.hash.slice(1)));for(const k in CURRENT)if(typeof h[k]===typeof CURRENT[k])state[k]=h[k];const same=JSON.stringify(state);preset=Object.keys(PRESETS).find(p=>JSON.stringify(PRESETS[p][0])===same)??null}catch{state={...PRESETS.Reader[0]};preset='Reader'}
+
+const ff=s=>FONTS[s.font]||SYS, step=(r,k)=>1+(r-1)*k;
+function vars(s){const h=r=>s.size*step(r,s.hsize)+'px';return{'--ff':ff(s),'--fs':s.size+'px','--lh':s.lh,'--wt':s.weight,'--ink':s.ink+'%','--w':s.width+'px','--gap':s.gap+'px',
+  '--hf':FONTS[s.hfont]||ff(s),'--h1':h(1.8),'--h2':h(4/3),'--h3':h(17/15),'--hw':s.hweight,'--hs':s.hspace,'--cs':s.code+'px','--cl':s.codelh}}
+function paint(el,s){for(const[k,v]of Object.entries(vars(s)))el.style.setProperty(k,v);el.dataset.inline=s.inline;el.dataset.wide=s.wide}
+function seg(id,items,on,pick){$(id).innerHTML='';for(const[v,label]of items){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-pressed',v===on);b.onclick=()=>pick(v);$(id).append(b)}}
+function perLine(s){const c=document.createElement('canvas').getContext('2d');c.font=`${s.weight} ${s.size}px ${ff(s)}`;
+  const t=SAMPLES.Prose[1].replace(/<[^>]+>/g,'').replace(/\s+/g,' ');return Math.round(Math.min(s.width,$('r-yours').parentElement.clientWidth-64)/(c.measureText(t).width/t.length))}
+
+function buildControls(){for(const[g,list]of Object.entries(CONTROLS)){$(g).innerHTML='';for(const[key,label,a,max,by,fmt]of list){
+  const row=document.createElement('div');row.className='row';const id='c-'+key;row.innerHTML=`<label for="${id}">${label}</label>`;
+  if(typeof a==='object'){const sel=document.createElement('select');sel.id=id;for(const[v,t]of Array.isArray(a)?a.map(x=>[x,x]):Object.entries(a))sel.add(new Option(t,v));
+    sel.onchange=()=>set(key,typeof CURRENT[key]==='number'?+sel.value:sel.value);row.append(sel)}
+  else{const r=document.createElement('input');Object.assign(r,{type:'range',id,min:a,max,step:by});r.oninput=()=>set(key,+r.value);const o=document.createElement('output');o.htmlFor=id;o.fmt=fmt;row.append(r,o)}
+  $(g).append(row)}}}
+function set(k,v){state[k]=v;preset=null;view='yours';draw()}
+function buildSample(){const[q,a]=SAMPLES[sample];$('main').innerHTML=`<div class="turn"><p class="ask">${q}</p></div><article class="reply" id="r-yours">${a}</article><article class="reply" id="r-current">${a}</article>`;
+  $('main').querySelectorAll('a').forEach(x=>x.onclick=e=>e.preventDefault());paint($('r-current'),CURRENT)}
+function draw(){
+  paint($('r-yours'),state);$('r-yours').classList.toggle('ghost',view!=='yours');$('r-current').classList.toggle('ghost',view!=='current');
+  for(const el of[$('r-yours'),$('r-current')])el.setAttribute('aria-hidden',el.classList.contains('ghost'));
+  for(const list of Object.values(CONTROLS))for(const[key]of list){const i=$('c-'+key);i.value=state[key];const o=i.nextElementSibling;if(o)o.value=o.fmt(state[key])}
+  seg('presets',Object.keys(PRESETS).map(p=>[p,p]),preset,p=>{state={...PRESETS[p][0]};preset=p;view='yours';draw()});
+  $('why').textContent=preset?PRESETS[preset][1]:'Your own mix.';
+  seg('ab',[['yours','This setting'],['current','Current app']],view,v=>{view=v;draw()});
+  seg('sample',Object.keys(SAMPLES).map(s=>[s,s]),sample,s=>{sample=s;buildSample();draw()});
+  seg('theme',[['dark','Dark'],['light','Light']],document.documentElement.dataset.theme,t=>{document.documentElement.dataset.theme=t;draw()});
+  const h=id=>$(id).getBoundingClientRect().height,d=Math.round((h('r-yours')/h('r-current')-1)*100);
+  $('stats').innerHTML=[['Characters per line',`${perLine(state)} (now ${perLine(CURRENT)})`],['Line height',`${(state.size*state.lh).toFixed(1)} px (now ${(CURRENT.size*CURRENT.lh).toFixed(1)})`],['Reply length',d?`${Math.abs(d)}% ${d>0?'longer':'shorter'}`:'same as now']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+  history.replaceState(null,'','#'+encodeURIComponent(JSON.stringify(state)));
+}
+$('copy').onclick=async()=>{const t=JSON.stringify(state);try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied'}catch{prompt('Copy these settings',t)}setTimeout(()=>$('copy').textContent='Copy these settings',1500)};
+addEventListener('keydown',e=>{if(e.key==='c'&&!e.metaKey&&!e.ctrlKey&&e.target.tagName!=='SELECT'){view=view==='yours'?'current':'yours';draw()}});
+addEventListener('resize',draw);
+buildControls();buildSample();draw();
+</script>
+</body>
+</html>

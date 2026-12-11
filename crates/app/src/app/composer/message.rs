@@ -100,6 +100,7 @@ impl ChatApp {
                             format!("{key}-t{}", range.start),
                             SharedString::from(text.to_string()),
                         )
+                        .reply(true)
                         .cwd(cwd)
                         .live(live)
                         .on_reflow(reflow),

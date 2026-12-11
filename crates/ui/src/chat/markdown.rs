@@ -1,16 +1,11 @@
-use crate::theme::Corners;
+use crate::theme::{Corners, contrast};
 use std::path::PathBuf;
 
-use gpui_kit::component::{
-    ActiveTheme,
-    clipboard::Clipboard,
-    h_flex,
-    text::{TextView, TextViewState, TextViewStyle},
-    v_flex,
-};
+use gpui_kit::base::text::{TextView, TextViewDefaults, TextViewState, TextViewStyle};
+use gpui_kit::component::{ActiveTheme, clipboard::Clipboard, h_flex, v_flex};
 use gpui_kit::{
-    App, Entity, Global, Overflow, Pixels, SharedString, StyleRefinement, Window, div, prelude::*,
-    px,
+    App, Entity, Global, Hsla, Overflow, Pixels, SharedString, StyleRefinement, Window, div,
+    prelude::*, px, relative, rems,
 };
 
 use super::cache::RenderCache;
@@ -26,6 +21,7 @@ pub struct Markdown {
     cwd: Option<SharedString>,
     live: bool,
     muted: bool,
+    reply: bool,
     code_block_max_height: Option<Pixels>,
     on_reflow: Option<Reflow>,
 }
@@ -38,6 +34,7 @@ impl Markdown {
             cwd: None,
             live: false,
             muted: false,
+            reply: false,
             code_block_max_height: None,
             on_reflow: None,
         }
@@ -57,6 +54,13 @@ impl Markdown {
 
     pub fn muted(mut self, muted: bool) -> Self {
         self.muted = muted;
+        self
+    }
+
+    /// Set as an agent's reply: shorter lines, wider paragraph gaps and calmer
+    /// headings for reading at length.
+    pub fn reply(mut self, reply: bool) -> Self {
+        self.reply = reply;
         self
     }
 
@@ -215,12 +219,20 @@ fn markdown(md: &Markdown, cx: &mut App) -> Option<TextView> {
 
     let theme = cx.theme();
     let (muted, mono) = (theme.muted_foreground, theme.mono_font_family.clone());
-    let code = code_block_style(mono, md.code_block_max_height);
+    let ink = reply_ink(theme.foreground, theme.background);
+    let themed = TextViewDefaults::global(cx).style().cloned().unwrap_or_default();
+    let mut code = themed.code_block().clone();
+    code.refine(&code_block_style(mono, md.code_block_max_height));
+    let mut style = themed.with_code_block(code);
+    if md.reply {
+        style = reply_style(style.with_foreground(ink));
+    }
     let cwd = md.cwd.as_deref().map(PathBuf::from);
     Some(
         TextView::new(&state)
             .selectable(true)
-            .style(TextViewStyle::default().code_block(code))
+            .when(md.reply, |view| view.line_height(relative(1.56)))
+            .style(style)
             .code_block_actions(move |block, _, _| {
                 h_flex()
                     .gap_1()
@@ -236,6 +248,37 @@ fn markdown(md: &Markdown, cx: &mut App) -> Option<TextView> {
                 }
             }),
     )
+}
+
+/// Reply text, a step softer than the theme's where that stays readable.
+fn reply_ink(foreground: Hsla, background: Hsla) -> Hsla {
+    let soft = foreground.opacity(0.92);
+    let page = background.alpha(1.);
+    if contrast(page.blend(soft), page) >= 4.5 { soft } else { foreground }
+}
+
+/// Tried out in docs/prototypes/reply-typography.html, as "Reader".
+fn reply_style(style: TextViewStyle) -> TextViewStyle {
+    let code = style.code_block().clone().line_height(relative(1.55));
+    // the stock dark theme's own header color is near invisible at 2.5:1
+    let head = style.table_head().clone().text_color(style.muted_foreground());
+    style
+        .with_table_head(head)
+        .with_text_width(rems(38.75))
+        .with_paragraph_gap(rems(1.))
+        .with_code_block(code)
+        .with_heading(|level| {
+            // size, and the extra space above on top of the renderer's own
+            let (size, above) = match level {
+                1 => (1.6, 0.18),
+                2 => (1.25, 0.2),
+                3 => (1.1, 0.15),
+                4 => (1., 0.14),
+                5 => (0.95, 0.13),
+                _ => (0.9, 0.13),
+            };
+            StyleRefinement::default().text_size(rems(size)).mt(rems(above))
+        })
 }
 
 fn code_block_style(mono: SharedString, max_height: Option<Pixels>) -> StyleRefinement {

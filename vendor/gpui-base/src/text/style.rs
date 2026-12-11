@@ -19,6 +19,7 @@ pub struct TextViewStyle {
     code_background: Hsla,
     border: Hsla,
     paragraph_gap: Rems,
+    text_width: Option<Rems>,
     heading: Arc<dyn Fn(u8) -> StyleRefinement + Send + Sync + 'static>,
     code_block: StyleRefinement,
     table: StyleRefinement,
@@ -35,6 +36,7 @@ pub struct TextViewStyle {
 impl PartialEq for TextViewStyle {
     fn eq(&self, other: &Self) -> bool {
         self.paragraph_gap == other.paragraph_gap
+            && self.text_width == other.text_width
             && self.foreground == other.foreground
             && self.muted_foreground == other.muted_foreground
             && self.link == other.link
@@ -81,6 +83,7 @@ impl TextViewStyle {
             code_background: colors.accent,
             border: colors.border,
             paragraph_gap: rems(0.75),
+            text_width: None,
             heading: Arc::new(|_| StyleRefinement::default()),
             code_block: StyleRefinement::default(),
             table: StyleRefinement::default(),
@@ -137,6 +140,13 @@ impl TextViewStyle {
     /// Sets the gap between paragraphs. Defaults to 0.75 rem.
     pub fn with_paragraph_gap(mut self, gap: Rems) -> Self {
         self.paragraph_gap = gap;
+        self
+    }
+
+    /// Caps the width of top-level paragraphs, headings, lists and quotes.
+    /// Code blocks, tables and rules keep the full width. Defaults to no cap.
+    pub fn with_text_width(mut self, width: Rems) -> Self {
+        self.text_width = Some(width);
         self
     }
 
@@ -237,6 +247,11 @@ impl TextViewStyle {
     /// The gap between paragraphs.
     pub fn paragraph_gap(&self) -> Rems {
         self.paragraph_gap
+    }
+
+    /// The width cap of top-level text blocks, when there is one.
+    pub fn text_width(&self) -> Option<Rems> {
+        self.text_width
     }
 
     /// The style refinement for a heading at `level` (1-6).

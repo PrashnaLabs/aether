@@ -285,6 +285,7 @@ impl ChatApp {
                                 format!("btw-{id}-{ix}"),
                                 SharedString::from(turn.answer.clone()),
                             )
+                            .reply(true)
                             .live(turn.running),
                         )
                     })
