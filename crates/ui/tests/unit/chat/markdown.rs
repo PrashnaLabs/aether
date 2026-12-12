@@ -34,3 +34,53 @@ fn oversized_messages_are_clipped_for_view() {
     let wide = "é".repeat(200_000);
     assert!(clip_for_view(&wide).starts_with('é'));
 }
+
+struct Page {
+    source: SharedString,
+    reply: bool,
+}
+
+impl gpui_kit::Render for Page {
+    fn render(&mut self, _: &mut Window, _: &mut gpui_kit::Context<Self>) -> impl IntoElement {
+        let key = format!("page-{}-{}", self.reply, self.source);
+        div().w(crate::theme::CONTENT_WIDTH).child(
+            div()
+                .debug_selector(|| "page".into())
+                .child(Markdown::new(key, self.source.clone()).reply(self.reply)),
+        )
+    }
+}
+
+fn height(source: &str, reply: bool, cx: &mut gpui::TestAppContext) -> f32 {
+    let source = SharedString::from(source.to_string());
+    let (_, cx) = cx.add_window_view(|_, _| Page { source, reply });
+    cx.run_until_parked();
+    f32::from(cx.debug_bounds("page").expect("page is drawn").size.height)
+}
+
+#[gpui::test]
+fn replies_wrap_text_early_and_leave_code_and_tables_wide(cx: &mut gpui::TestAppContext) {
+    cx.update(gpui_kit::init);
+    let wide = "x".repeat(40) + " " + &"y".repeat(30);
+    for text in [wide.clone(), format!("- {wide}"), format!("> {wide}")] {
+        let (plain, reply) = (height(&text, false, cx), height(&text, true, cx));
+        assert!(reply > plain * 1.5, "{text}: {reply} must be two lines, {plain} is one");
+    }
+    let table = format!("| {} | b |\n|---|---|\n| c | d |", "x ".repeat(30));
+    for block in [format!("```\n{wide}\n```"), table] {
+        let (plain, reply) = (height(&block, false, cx), height(&block, true, cx));
+        assert!(reply <= plain, "{block}: {reply} must not wrap more than {plain}");
+    }
+}
+
+#[test]
+fn softened_reply_text_never_drops_below_readable_contrast() {
+    use crate::schemes::preview_palette;
+    for appearance in aether_core::Appearance::ALL {
+        let palette = preview_palette(appearance);
+        let color = |hex| gpui_kit::Hsla::from(gpui_kit::rgb(hex));
+        let (fg, bg) = (color(palette.fg), color(palette.bg));
+        let ink = bg.blend(reply_ink(fg, bg));
+        assert!(contrast(ink, bg) >= 4.5, "{appearance:?}");
+    }
+}
