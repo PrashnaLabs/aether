@@ -97,8 +97,10 @@ impl ChatApp {
                 .detach();
             }
             Provider::Antigravity => {
+                let binary = self.settings.antigravity_binary.clone();
                 cx.spawn(async move |this, cx| {
-                    let usage = bg.spawn(async move { fetch_antigravity_plan_usage() }).await;
+                    let usage =
+                        bg.spawn(async move { fetch_antigravity_plan_usage(&binary) }).await;
                     if let Some(usage) = usage {
                         let _ = this.update(cx, |this, cx| {
                             this.store_plan_usage(Provider::Antigravity, usage);

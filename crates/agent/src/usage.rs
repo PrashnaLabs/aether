@@ -670,25 +670,13 @@ pub fn fetch_opencode_plan_usage() -> Option<PlanUsage> {
 }
 
 /// Fetches Antigravity quota by invoking `agy -p /usage`.
-pub fn fetch_antigravity_plan_usage() -> Option<PlanUsage> {
-    let home = home_dir();
-    let candidates = [
-        home.join(".local/bin/agy"),
-        std::path::PathBuf::from("/usr/local/bin/agy"),
-        std::path::PathBuf::from("agy"),
-    ];
-
-    for bin in &candidates {
-        if let Ok(out) = aether_core::command(bin).arg("-p").arg("/usage").output()
-            && out.status.success()
-        {
-            let text = String::from_utf8_lossy(&out.stdout);
-            if let Some(usage) = PlanUsage::parse_antigravity(&text) {
-                return Some(usage);
-            }
-        }
+pub fn fetch_antigravity_plan_usage(binary: &str) -> Option<PlanUsage> {
+    let bin = aether_core::find_binary("agy", binary)?;
+    let out = aether_core::command(bin).arg("-p").arg("/usage").output().ok()?;
+    if !out.status.success() {
+        return None;
     }
-    None
+    PlanUsage::parse_antigravity(&String::from_utf8_lossy(&out.stdout))
 }
 
 /// Placeholder until a provider's real limits load; never invented numbers.
