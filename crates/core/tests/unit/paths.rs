@@ -9,6 +9,14 @@ fn explicit_override_missing_returns_none() {
     assert!(find_binary("sh", "/definitely/not/here-xyz").is_none());
 }
 
+#[test]
+fn tool_dirs_cover_installers_that_skip_path() {
+    let dirs = with_tool_dirs("");
+    assert!(dirs.contains(&home_dir().join(".gemini/bin")));
+    let dirs = with_tool_dirs(&home_dir().join(".gemini/bin").to_string_lossy());
+    assert_eq!(dirs.iter().filter(|d| d.ends_with(".gemini/bin")).count(), 1);
+}
+
 #[cfg(unix)]
 #[test]
 fn login_shell_path_is_cached_and_repaired_path_has_extras() {

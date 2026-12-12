@@ -115,12 +115,19 @@ pub fn home_dir() -> PathBuf {
 }
 
 fn search_dirs() -> Vec<PathBuf> {
+    with_tool_dirs(&login_path())
+}
+
+/// `path` plus the folders CLI installers drop binaries in without touching PATH.
+fn with_tool_dirs(path: &str) -> Vec<PathBuf> {
+    let home = home_dir();
     let mut dirs: Vec<PathBuf> =
-        env::split_paths(&login_path()).filter(|p| !p.as_os_str().is_empty()).collect();
+        env::split_paths(path).filter(|p| !p.as_os_str().is_empty()).collect();
     for extra in [
-        home_dir().join(".local/bin"),
-        home_dir().join(".cargo/bin"),
-        home_dir().join(".opencode/bin"),
+        home.join(".local/bin"),
+        home.join(".cargo/bin"),
+        home.join(".opencode/bin"),
+        home.join(".gemini/bin"),
         PathBuf::from("/opt/homebrew/bin"),
         PathBuf::from("/usr/local/bin"),
     ] {
@@ -176,23 +183,8 @@ fn repaired_env_path() -> String {
 
 /// Login-shell PATH plus common tool folders. Blocking: runs `sh -l`.
 pub fn repaired_path() -> String {
-    let path = login_shell_path().unwrap_or_else(repaired_env_path);
-    let home = home_dir();
-    let extras = [
-        home.join(".local/bin"),
-        home.join(".cargo/bin"),
-        home.join(".opencode/bin"),
-        PathBuf::from("/opt/homebrew/bin"),
-        PathBuf::from("/usr/local/bin"),
-    ];
-    let mut dirs: Vec<PathBuf> =
-        env::split_paths(&path).filter(|p| !p.as_os_str().is_empty()).collect();
-    for e in extras {
-        if !dirs.contains(&e) {
-            dirs.push(e);
-        }
-    }
-    env::join_paths(dirs).map(|p| p.to_string_lossy().into_owned()).unwrap_or(path)
+    let path = login_path();
+    env::join_paths(with_tool_dirs(&path)).map(|p| p.to_string_lossy().into_owned()).unwrap_or(path)
 }
 
 #[cfg(test)]
