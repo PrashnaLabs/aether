@@ -13,6 +13,7 @@ use alacritty_terminal::event::WindowSize;
 use alacritty_terminal::grid::Scroll;
 use alacritty_terminal::term::TermMode;
 use alacritty_terminal::vte::ansi::Rgb;
+use futures::future::select;
 use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::{
     App, Bounds, ClipboardItem, Context, EventEmitter, FocusHandle, Hsla, Pixels, Point,
@@ -29,7 +30,10 @@ use super::{TerminalTab, row_height};
 
 pub use font::{installed_font_names_cached, installed_nerd_fonts, resolve_terminal_family};
 
+/// Longest wait between ticks, for what output doesn't wake: blinking, resizes, startup.
 const POLL: Duration = Duration::from_millis(24);
+/// Output within this long of a tick is drawn together.
+const COALESCE: Duration = Duration::from_millis(8);
 const BLINK: Duration = Duration::from_millis(500);
 /// Shell resizes during a drawer drag are spaced at least this far apart.
 const RESIZE_EVERY: Duration = Duration::from_millis(50);
@@ -493,11 +497,27 @@ impl TerminalView {
         self.polling = true;
         cx.spawn_in(window, async move |this, cx| {
             loop {
-                cx.background_executor().timer(POLL).await;
-                match this.update_in(cx, |this, window, cx| this.tick(window, cx)) {
-                    Ok(true) => {}
-                    _ => break,
+                let Ok(changed) =
+                    this.update(cx, |this, _| this.session.as_ref().map(Session::changed))
+                else {
+                    break;
+                };
+                let timer = cx.background_executor().timer(POLL);
+                match changed {
+                    Some(changed) => {
+                        select(changed, timer).await;
+                    }
+                    None => timer.await,
                 }
+                let gap = match this.update_in(cx, |this, window, cx| {
+                    // a search rescans the scrollback on every tick
+                    let gap = if this.find_open { POLL } else { COALESCE };
+                    this.tick(window, cx).then_some(gap)
+                }) {
+                    Ok(Some(gap)) => gap,
+                    _ => break,
+                };
+                cx.background_executor().timer(gap).await;
             }
         })
         .detach();

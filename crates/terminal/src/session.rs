@@ -1,5 +1,5 @@
 //! One shell in a PTY. Alacritty's event loop owns the IO thread; the listener
-//! only flags new output and queues notices, and the UI polls both.
+//! flags new output, queues notices and wakes the UI, which then reads both.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -8,6 +8,7 @@ use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::task::Poll;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -20,6 +21,7 @@ use alacritty_terminal::term::Config;
 use alacritty_terminal::term::test::TermSize;
 use alacritty_terminal::tty::{self, Options, Pty, Shell};
 use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle};
+use futures::task::AtomicWaker;
 
 use super::grid::Palette;
 
@@ -39,6 +41,8 @@ pub(crate) enum Notice {
 /// inside it, so the UI never takes the terminal lock while holding one of them.
 struct Shared {
     dirty: AtomicBool,
+    /// The UI task waiting in `Session::changed`.
+    waker: AtomicWaker,
     exited: AtomicBool,
     notices: Sender<Notice>,
     pty: OnceLock<EventLoopSender>,
@@ -50,6 +54,11 @@ struct Shared {
 }
 
 impl Shared {
+    fn mark_dirty(&self) {
+        self.dirty.store(true, Ordering::Release);
+        self.waker.wake();
+    }
+
     fn write(&self, bytes: Vec<u8>) {
         // alacritty's loop hangs on an empty write
         if let (false, Some(pty)) = (bytes.is_empty(), self.pty.get()) {
@@ -96,7 +105,7 @@ impl EventListener for Listener {
             }
             _ => return,
         }
-        s.dirty.store(true, Ordering::Release);
+        s.mark_dirty();
     }
 }
 
@@ -178,6 +187,7 @@ impl Session {
         let (tx, notices) = mpsc::channel();
         let shared = Arc::new(Shared {
             dirty: AtomicBool::new(true),
+            waker: AtomicWaker::new(),
             exited: AtomicBool::new(false),
             notices: tx,
             pty: OnceLock::new(),
@@ -207,6 +217,16 @@ impl Session {
         self.shared.dirty.swap(false, Ordering::AcqRel)
     }
 
+    /// Resolves as soon as `take_dirty` would return true. One waiter at a time.
+    pub fn changed(&self) -> impl Future<Output = ()> + Unpin + use<> {
+        let shared = self.shared.clone();
+        std::future::poll_fn(move |cx| {
+            // register before the check, so output landing in between still wakes
+            shared.waker.register(cx.waker());
+            if shared.dirty.load(Ordering::Acquire) { Poll::Ready(()) } else { Poll::Pending }
+        })
+    }
+
     pub fn notices(&self) -> impl Iterator<Item = Notice> + '_ {
         self.notices.try_iter()
     }
@@ -228,13 +248,13 @@ impl Session {
     /// The cursor for programs that don't set their own (DECSCUSR).
     pub fn set_cursor(&self, cursor: TerminalCursor) {
         self.term.lock().set_options(term_config(cursor));
-        self.shared.dirty.store(true, Ordering::Release);
+        self.shared.mark_dirty();
     }
 
     /// Colors the PTY thread reports when a program asks (OSC 4/10/11).
     pub fn set_palette(&self, palette: Palette) {
         *self.shared.palette.guard() = palette;
-        self.shared.dirty.store(true, Ordering::Release);
+        self.shared.mark_dirty();
     }
 
     /// Dynamic palette update when theme changes.
