@@ -725,6 +725,21 @@ impl ChatApp {
         cx.notify();
     }
 
+    /// Brings the explorer forward in the docked right panel, expanding the panel
+    /// if it is collapsed. Tabbed has no such panel; its tab is `side_tab`.
+    pub(crate) fn reveal_right_explorer(&mut self, cx: &mut Context<Self>) {
+        let layout = self.settings.chat_layout;
+        if layout == ChatLayout::Tabbed {
+            return;
+        }
+        if !matches!(self.right_surface, Some(Surface::Files | Surface::Review)) {
+            self.right_surface = Some(Surface::Files);
+        }
+        if right_panel_collapsed(layout, self.settings.right_panel_collapsed) {
+            self.toggle_right_panel(cx);
+        }
+    }
+
     fn right_panel_surface_content(
         &mut self,
         surface: Surface,

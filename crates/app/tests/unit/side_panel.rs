@@ -188,3 +188,84 @@ fn fixed_workspace_tabs_preserve_chat_drafts_and_explorer_buffers(
         .unwrap();
     let _ = std::fs::remove_dir_all(folder);
 }
+
+#[gpui_kit::test]
+fn opening_a_file_from_chat_shows_it_whatever_the_panel_was_on(cx: &mut gpui_kit::TestAppContext) {
+    use ChatLayout::*;
+    cx.background_executor.allow_parking();
+    let folder = std::env::temp_dir().join(format!("aether-open-file-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("made_by_agent.md");
+    std::fs::write(&file, "# Report\n").unwrap();
+    cx.update(gpui_kit::init);
+    for (layout, collapsed, surface, view) in [
+        (Sidebar, true, None, ExplorerView::Files),
+        (Sidebar, true, Some(Surface::Terminal), ExplorerView::Files),
+        (Sidebar, false, Some(Surface::Terminal), ExplorerView::Files),
+        (Sidebar, false, Some(Surface::Review), ExplorerView::Changes),
+        (Split, false, Some(Surface::Workspace), ExplorerView::Diff),
+        (Tabbed, false, None, ExplorerView::Changes),
+    ] {
+        let case = format!("{layout:?}, collapsed {collapsed}, on {surface:?} with {view:?}");
+        let window = cx.add_window(|window, cx| {
+            ChatApp::with_state(
+                aether_agent::Agent::new().unwrap(),
+                aether_core::Settings {
+                    chat_layout: layout,
+                    right_panel_collapsed: collapsed,
+                    workspace_root: folder.to_string_lossy().into_owned(),
+                    ..Default::default()
+                },
+                None,
+                None,
+                false,
+                window,
+                cx,
+            )
+        });
+        let reset = |app: &mut ChatApp| {
+            app.settings.right_panel_collapsed = collapsed;
+            app.right_surface = surface;
+            app.explorer_view = view;
+            app.side_tab = SideTab::Agent;
+        };
+        let visible = |app: &ChatApp| match layout {
+            Tabbed => app.side_tab == SideTab::Explorer && app.right_surface.is_none(),
+            _ => {
+                !right_panel_collapsed(layout, app.settings.right_panel_collapsed)
+                    && matches!(app.right_surface, Some(Surface::Files | Surface::Review))
+            }
+        };
+        window
+            .update(cx, |app, _, _| {
+                app.listing_worktrees = true;
+                let chat = &mut app.chats[app.active];
+                chat.provider = aether_core::Provider::Codex;
+                chat.messages = vec![Message::user("write a report")];
+                reset(app);
+            })
+            .unwrap();
+        // what a click on a file in a reply runs, outside the app's own update
+        cx.update_window(window.into(), |_, window, cx| {
+            let open = cx.global::<aether_ui::OpenFileLink>().0.clone();
+            let link = aether_ui::FileLink { path: file.clone(), line: None, col: None };
+            assert!(open(link, window, cx));
+        })
+        .unwrap();
+        window
+            .update(cx, |app, window, cx| {
+                assert!(visible(app), "{case}: the file must be on screen");
+                assert_eq!(app.explorer_view, ExplorerView::Files, "{case}: not behind a diff");
+                assert_ne!(app.right_surface, Some(Surface::Review), "{case}: under the Files tab");
+                let explorer = app.active_project_explorer(cx);
+                assert_eq!(explorer.read(cx).active_buffer().map(|b| &b.path), Some(&file));
+
+                reset(app);
+                app.open_reply_diff(0, None, window, cx);
+                assert!(visible(app), "{case}: the reply's diff must be on screen");
+                assert_eq!(app.explorer_view, ExplorerView::Diff, "{case}");
+            })
+            .unwrap();
+    }
+    let _ = std::fs::remove_dir_all(folder);
+}
