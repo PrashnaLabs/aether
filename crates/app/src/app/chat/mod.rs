@@ -21,6 +21,7 @@ mod manage;
 pub(crate) use manage::Bulk;
 mod send;
 mod side;
+pub(in crate::app) use send::missing_key;
 pub(crate) use side::{BtwThread, btw_question, btw_rest};
 mod turn;
 

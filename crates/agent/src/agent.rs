@@ -1107,7 +1107,9 @@ fn real_driver(
         Provider::Pi => Box::new(PiDriver::spawn(opts, tx)),
         Provider::OpenCode => Box::new(OpencodeDriver::spawn(opts, tx)),
         Provider::Antigravity => Box::new(AntigravityDriver::spawn(opts, tx)),
-        Provider::OpenRouter | Provider::DeepSeek => unreachable!("{p:?} has no driver"),
+        Provider::OpenRouter | Provider::DeepSeek | Provider::Local => {
+            unreachable!("{p:?} has no driver")
+        }
     }
 }
 
@@ -1250,7 +1252,7 @@ fn missing_binary_error(provider: Provider, settings: &Settings) -> Option<Strin
             }
             return Some("agy is not installed; install it or set an explicit binary path".into());
         }
-        Provider::OpenRouter | Provider::DeepSeek => return None,
+        Provider::OpenRouter | Provider::DeepSeek | Provider::Local => return None,
     };
     match find_binary(name, override_path) {
         Some(_) => None,

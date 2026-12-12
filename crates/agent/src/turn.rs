@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use adk_rust::GenerateContentConfig;
 use adk_rust::model::deepseek::{ReasoningEffort, ThinkingMode};
+use adk_rust::model::retry::RetryConfig;
 use adk_rust::prelude::*;
 use aether_core::{
     Attachment, DIRECT_INLINE_BYTES, INLINE_TEXT_BYTES, Provider, Reasoning, Settings, Skill,
@@ -58,6 +59,7 @@ impl Turn {
                 model,
                 self.settings.reasoning,
             ))?),
+            Provider::Local => Arc::new(LocalLlm::new(&self.settings.local_base(), model)?),
             _ => Arc::new(OpenRouterClient::new(OpenRouterConfig::new(self.api_key, model))?),
         };
         let agent = self
@@ -107,6 +109,49 @@ fn user_content(text: String, files: &[Attachment]) -> Result<Content> {
         };
     }
     Ok(content)
+}
+
+/// A local OpenAI-compatible server (Ollama, LM Studio, llama.cpp, vLLM).
+/// ponytail: rides DeepSeek's client, which sends plain chat completions to any
+/// base URL; move to adk's `OpenAICompatible` (the `openai` feature) if a server needs more.
+pub(crate) struct LocalLlm(DeepSeekClient);
+
+impl LocalLlm {
+    pub(crate) fn new(base: &str, model: String) -> Result<Self> {
+        let mut config = DeepSeekConfig::new("local", model);
+        config.base_url = Some(base.into());
+        // a server that isn't running won't start between retries
+        Ok(Self(DeepSeekClient::new(config)?.with_retry_config(RetryConfig::disabled())))
+    }
+}
+
+/// DeepSeek's client names itself in errors; a local chat's errors name the server.
+pub(crate) fn local_error(mut e: AdkError) -> AdkError {
+    e.message = e
+        .message
+        .replace("DeepSeek API request failed", "Couldn't reach the local model server")
+        .replace("DeepSeek API error", "Local model server error")
+        .replace(
+            "invalid DeepSeek event data",
+            "the local model server sent a reply Aether can't read",
+        );
+    e
+}
+
+#[async_trait]
+impl Llm for LocalLlm {
+    fn name(&self) -> &str {
+        "local"
+    }
+
+    async fn generate_content(
+        &self,
+        req: LlmRequest,
+        stream: bool,
+    ) -> Result<adk_rust::LlmResponseStream> {
+        let replies = self.0.generate_content(req, stream).await.map_err(local_error)?;
+        Ok(Box::pin(replies.map(|reply| reply.map_err(local_error))))
+    }
 }
 
 /// DeepSeek takes thinking on or off plus `high` or `max`; Off leaves the model's default.

@@ -158,8 +158,8 @@ pub(crate) fn save_due(now_ms: i64, saved_ms: i64) -> bool {
     now_ms - saved_ms >= SAVE_EVERY_MS
 }
 
-/// Why an API chat can't send yet.
-pub(super) fn missing_key(provider: Provider) -> String {
+/// Why a keyed API chat can't send yet.
+pub(in crate::app) fn missing_key(provider: Provider) -> String {
     format!("No {} API key. Add one in Settings.", provider.label())
 }
 
@@ -379,8 +379,8 @@ impl ChatApp {
                 self.drop_request(id, window, cx);
             }
         }
+        let model = self.sending_model(&self.chats[ix]);
         let chat = &mut self.chats[ix];
-        let model = chat.model(&self.settings);
         let prev = chat.messages.len().checked_sub(1);
         chat.stopped = false;
         if let Some(cancel) = chat.cancel.take() {
@@ -408,13 +408,17 @@ impl ChatApp {
         self.persist(ix);
         self.unhide_project(ix);
 
-        // Only API providers need a key; CLI providers use their own logins.
-        if provider.is_api() && self.key_for(provider).is_none() {
+        // API chats need a key or a server; CLI providers use their own logins.
+        if let Some(why) = self.api_blocker(ix) {
             let reply = &mut self.chats[ix].messages[reply_ix];
-            reply.apply(Update::Error(missing_key(provider)));
+            reply.apply(Update::Error(why));
             reply.finish();
             self.persist(ix);
             self.list_turn(ix, prev, follow, cx);
+            if provider == Provider::Local {
+                // the server may have started since; the next send finds it
+                self.probe_providers(&[Provider::Local], window, cx);
+            }
             return cx.notify();
         }
         if self.chats[ix].handoff_seen.as_ref().is_some_and(|h| h.pending) {
@@ -466,8 +470,8 @@ impl ChatApp {
         // Chat's own provider and model win; an empty CLI model omits `--model`.
         let mut effective = self.settings.clone();
         effective.provider = Some(chat.provider);
-        set_default_model(&mut effective, chat.provider, chat.model(&self.settings));
-        let model = chat.model(&self.settings);
+        let model = self.sending_model(chat);
+        set_default_model(&mut effective, chat.provider, model.clone());
         let session = ChatSession {
             ephemeral: false,
             delta_from: chat.handoff_seen.as_ref().map(|h| h.seen),

@@ -72,7 +72,7 @@ impl DriverStartOptions {
             Provider::Pi => ("pi", s.pi_binary.clone()),
             Provider::OpenCode => ("opencode", s.opencode_binary.clone()),
             Provider::Antigravity => ("antigravity", s.antigravity_binary.clone()),
-            Provider::OpenRouter | Provider::DeepSeek => {
+            Provider::OpenRouter | Provider::DeepSeek | Provider::Local => {
                 return Self {
                     binary: String::new(),
                     cwd: cwd.into(),

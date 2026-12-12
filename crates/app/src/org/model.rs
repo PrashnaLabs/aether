@@ -197,7 +197,7 @@ pub(crate) fn models(provider: Provider) -> &'static [&'static str] {
         }
         Provider::OpenCode => &["google/gemini-3.8-flash", "opencode/claude-sonnet-5-5"],
         Provider::Pi => &["opencode/claude-haiku-5-5", "opencode/gemini-3.8-flash"],
-        Provider::OpenRouter | Provider::DeepSeek => &[],
+        Provider::OpenRouter | Provider::DeepSeek | Provider::Local => &[],
     }
 }
 

@@ -3,6 +3,7 @@
 - provider-openrouter.svg: Simple Icons `openrouter`, https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/openrouter.svg. CC0-1.0; OpenRouter trademark. Same changes.
 - provider-opencode.svg: Simple Icons `opencode`, https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/opencode.svg. CC0-1.0; OpenCode trademark. Same changes.
 - provider-deepseek.svg: Simple Icons `deepseek` (v16.40.0), https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/deepseek.svg. CC0-1.0; DeepSeek trademark. Same changes.
+- provider-local.svg: original hand-drawn chip glyph for local models, no source. Original work, free to use.
 - provider-pi.svg: original hand-drawn pi glyph, no source. No SVG logos shipped in the Pi npm package. Original work, free to use.
 No scripts, event attributes, foreignObject, or hrefs in any file.
 - ../icon-packs/iconoir: Iconoir 7.12.1 (`icons/regular`), MIT. Vendored by scripts/vendor-icon-packs.py, renamed to Lucide names via scripts/icon-packs.json.

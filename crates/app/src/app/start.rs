@@ -189,6 +189,7 @@ impl ChatApp {
                         self.key_for(provider).is_some(),
                         probe.map_or(0, |p| p.models.len()),
                     ),
+                    Provider::Local => local_health(probe),
                     _ => health(probe),
                 };
                 let health = match state {
@@ -240,9 +241,18 @@ pub(crate) fn api_health(has_key: bool, models: usize) -> Health {
     }
 }
 
+/// A local server has no key; it's ready once it lists a model.
+pub(crate) fn local_health(probe: Option<&ProviderProbe>) -> Health {
+    match probe {
+        None => Health::Checking,
+        Some(p) if p.installed => Health::Ready(format!("{} models", p.models.len())),
+        Some(_) => Health::Degraded("Start Ollama or LM Studio".into()),
+    }
+}
+
 pub(crate) fn version_text(provider: Provider, probe: Option<&ProviderProbe>) -> String {
     match provider {
-        Provider::OpenRouter | Provider::DeepSeek => "built-in".into(),
+        Provider::OpenRouter | Provider::DeepSeek | Provider::Local => "built-in".into(),
         _ => probe.and_then(|p| p.version.clone()).unwrap_or_default(),
     }
 }

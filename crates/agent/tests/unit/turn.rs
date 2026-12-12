@@ -86,3 +86,18 @@ fn deepseek_thinks_only_when_reasoning_is_asked_for() {
         format!("{:?}", request_config(Provider::OpenRouter, Reasoning::Off).unwrap())
     );
 }
+
+#[test]
+fn local_errors_name_the_server_not_deepseek() {
+    let unreachable = local_error(AdkError::model(
+        "DeepSeek API request failed: error sending request for url (http://localhost:11434/v1/chat/completions)",
+    ));
+    assert!(
+        unreachable.message.starts_with("Couldn't reach the local model server: error sending")
+    );
+    let refused =
+        local_error(AdkError::model("DeepSeek API error (HTTP 404 Not Found): model not found"));
+    assert_eq!(refused.message, "Local model server error (HTTP 404 Not Found): model not found");
+    let garbled = local_error(AdkError::model("invalid DeepSeek event data"));
+    assert_eq!(garbled.message, "the local model server sent a reply Aether can't read");
+}

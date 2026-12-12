@@ -97,3 +97,17 @@ fn starters_follow_the_chats_folder() {
     assert_eq!(starters(true, true), FOLDER_STARTERS);
     assert_eq!(starters(true, false), CODE_STARTERS);
 }
+
+#[test]
+fn local_health_follows_the_server() {
+    assert_eq!(local_health(None), Health::Checking);
+    let down = ProviderProbe::default();
+    assert_eq!(local_health(Some(&down)), Health::Degraded("Start Ollama or LM Studio".into()));
+    let up = ProviderProbe {
+        installed: true,
+        models: aether_driver::catalog::parse_local_models(r#"{"data":[{"id":"a"},{"id":"b"}]}"#),
+        ..Default::default()
+    };
+    assert_eq!(local_health(Some(&up)), Health::Ready("2 models".into()));
+    assert_eq!(version_text(Provider::Local, None), "built-in");
+}

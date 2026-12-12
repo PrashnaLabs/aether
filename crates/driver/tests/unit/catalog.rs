@@ -445,3 +445,27 @@ fn probe_status_says_why() {
     );
     assert_eq!(probe_status(true, false, None), ("Ready".into(), None));
 }
+
+#[test]
+fn local_models_skip_embeddings_and_default_to_the_first() {
+    let body = r#"{"object":"list","data":[
+        {"id":"text-embedding-nomic-embed-text-v1.5","object":"model"},
+        {"id":"qwen2.5-coder:7b","object":"model","owned_by":"library"},
+        {"id":"llama3.2:latest","object":"model"}]}"#;
+    let models = parse_local_models(body);
+    let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["qwen2.5-coder:7b", "llama3.2:latest"]);
+    assert!(models[0].default && !models[1].default);
+    assert!(parse_local_models("not json").is_empty());
+    assert!(parse_local_models(r#"{"data":[]}"#).is_empty());
+}
+
+#[test]
+fn local_probe_without_a_server_says_so() {
+    // port 9 (discard) has nothing listening on a dev machine
+    let settings =
+        Settings { local_base_url: "http://127.0.0.1:9/v1".into(), ..Settings::default() };
+    let probe = probe(Provider::Local, &settings);
+    assert!(!probe.installed && probe.models.is_empty());
+    assert_eq!(probe.status, "No local server found");
+}
