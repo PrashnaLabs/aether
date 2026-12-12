@@ -122,7 +122,7 @@ fn layout(provider: Provider, home: &Path) -> Option<Layout> {
             agents_project: &[".agents/agents"],
             skills: &[SkillSource::Antigravity],
         },
-        Provider::OpenRouter => return None,
+        Provider::OpenRouter | Provider::DeepSeek => return None,
     })
 }
 

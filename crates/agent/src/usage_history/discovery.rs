@@ -41,7 +41,7 @@ pub(super) fn provider_roots(provider: UsageProvider) -> Vec<PathBuf> {
                 .unwrap_or_else(|| home.join(".local/share"));
             vec![data.join("opencode/storage/message")]
         }
-        UsageProvider::OpenRouter => Vec::new(),
+        UsageProvider::OpenRouter | UsageProvider::DeepSeek => Vec::new(),
     }
 }
 
@@ -296,6 +296,6 @@ pub(super) fn read_transcript_records(
             )
             .ok()
         }
-        UsageProvider::OpenRouter => Some(Vec::new()),
+        UsageProvider::OpenRouter | UsageProvider::DeepSeek => Some(Vec::new()),
     }
 }

@@ -1051,7 +1051,7 @@ impl ChatApp {
                                                     .label("Save")
                                                     .on_click(cx.listener(
                                                         |this, _, window, cx| {
-                                                            this.save_key(window, cx)
+                                                            this.save_key(aether_core::Provider::OpenRouter, window, cx)
                                                         },
                                                     )),
                                             ),
@@ -1063,6 +1063,38 @@ impl ChatApp {
                                             .child(self.key_status.clone()),
                                     ),
                             ))) })) });
+                page = page.when(show("deepseek-api-key"), |page| {
+                    page.child(
+                        SettingsSection::new("DeepSeek API key")
+                            .icon(aether_ui::provider_icon(aether_core::Provider::DeepSeek))
+                            .child(
+                                div().id("deepseek-api-key").debug_selector(|| "deepseek-api-key".into()).child(
+                                    SettingsRow::new("API key")
+                                        .description("Lets DeepSeek chats run. Stored in your system keychain, never in the settings file.")
+                                        .stacked()
+                                        .control(
+                                            v_flex()
+                                                .gap_2()
+                                                .child(
+                                                    h_flex()
+                                                        .gap_2()
+                                                        .child(div().flex_1().child(field(&self.deepseek_key_input).aria_label("DeepSeek API key")))
+                                                        .child(
+                                                            aether_ui::button("save-deepseek-key")
+                                                                .primary()
+                                                                .small()
+                                                                .label("Save")
+                                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                                    this.save_key(aether_core::Provider::DeepSeek, window, cx)
+                                                                })),
+                                                        ),
+                                                )
+                                                .child(div().text_xs().text_color(muted).child(self.deepseek_key_status.clone())),
+                                        ),
+                                ),
+                            ),
+                    )
+                });
                 page = page
                     .when(show("default-model"), |page| {
                         page.child(
@@ -1112,7 +1144,7 @@ impl ChatApp {
                                             .debug_selector(|| "reasoning".into())
                                             .child(
                                                 SettingsRow::new("Reasoning effort")
-                                                    .description("How much the OpenRouter model thinks before answering.")
+                                                    .description("How much the OpenRouter or DeepSeek model thinks before answering.")
                                                     .stacked()
                                                     .control(
                                                         v_flex().gap_3()

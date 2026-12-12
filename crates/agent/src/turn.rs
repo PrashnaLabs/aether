@@ -2,9 +2,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use adk_rust::GenerateContentConfig;
+use adk_rust::model::deepseek::{ReasoningEffort, ThinkingMode};
 use adk_rust::prelude::*;
 use aether_core::{
-    Attachment, DIRECT_INLINE_BYTES, INLINE_TEXT_BYTES, Reasoning, Settings, Skill, Update, is_text,
+    Attachment, DIRECT_INLINE_BYTES, INLINE_TEXT_BYTES, Provider, Reasoning, Settings, Skill,
+    Update, is_text,
 };
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedSender;
@@ -48,13 +50,22 @@ impl Turn {
         let content = tokio::task::spawn_blocking(move || user_content(text, &attachments))
             .await
             .map_err(|e| AdkError::agent(format!("attachment read failed: {e}")))??;
-        let llm = OpenRouterClient::new(OpenRouterConfig::new(self.api_key, &self.settings.model))?;
+        let provider = self.settings.provider();
+        let model = self.settings.api_model(provider);
+        let llm: Arc<dyn Llm> = match provider {
+            Provider::DeepSeek => Arc::new(DeepSeekClient::new(deepseek_config(
+                self.api_key,
+                model,
+                self.settings.reasoning,
+            ))?),
+            _ => Arc::new(OpenRouterClient::new(OpenRouterConfig::new(self.api_key, model))?),
+        };
         let agent = self
             .tools
             .into_iter()
             .fold(LlmAgentBuilder::new(AGENT), |agent, tool| agent.tool(tool))
-            .model(Arc::new(llm))
-            .generate_content_config(request_config(self.settings.reasoning)?)
+            .model(llm)
+            .generate_content_config(request_config(provider, self.settings.reasoning)?)
             .instruction(system_prompt(&self.settings, &self.skills, &self.invoked))
             .build()?;
         let runner = Runner::builder()
@@ -98,9 +109,23 @@ fn user_content(text: String, files: &[Attachment]) -> Result<Content> {
     Ok(content)
 }
 
-fn request_config(reasoning: Reasoning) -> Result<GenerateContentConfig> {
+/// DeepSeek takes thinking on or off plus `high` or `max`; Off leaves the model's default.
+pub(crate) fn deepseek_config(key: String, model: String, reasoning: Reasoning) -> DeepSeekConfig {
+    let mut config = DeepSeekConfig::new(key, model);
+    if reasoning != Reasoning::Off {
+        config.thinking = Some(ThinkingMode::Enabled);
+        config.reasoning_effort = Some(match reasoning {
+            Reasoning::High => ReasoningEffort::Max,
+            _ => ReasoningEffort::High,
+        });
+    }
+    config
+}
+
+/// OpenRouter's reasoning request; DeepSeek's lives in its client config.
+fn request_config(provider: Provider, reasoning: Reasoning) -> Result<GenerateContentConfig> {
     let mut config = GenerateContentConfig::default();
-    if let Some(effort) = reasoning.effort() {
+    if let Some(effort) = reasoning.effort().filter(|_| provider == Provider::OpenRouter) {
         OpenRouterRequestOptions::default()
             .with_reasoning(OpenRouterReasoningConfig {
                 effort: Some(effort.into()),

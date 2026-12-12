@@ -75,7 +75,7 @@ pub fn probe(provider: Provider, settings: &Settings) -> ProviderProbe {
         Provider::Pi => "pi",
         Provider::OpenCode => "opencode",
         Provider::Antigravity => "agy",
-        Provider::OpenRouter => return ProviderProbe::default(),
+        Provider::OpenRouter | Provider::DeepSeek => return ProviderProbe::default(),
     };
     let opts = DriverStartOptions::for_provider(settings, provider, home_dir());
     let path = find_binary(name, &opts.binary);
@@ -263,6 +263,7 @@ fn fallback_models(provider: Provider, opts: &DriverStartOptions) -> Vec<CliMode
         Provider::Antigravity => ("agy", &["models"]),
         Provider::Pi => ("pi", &["--list-models"]),
         Provider::OpenCode => ("opencode", &["models"]),
+        Provider::DeepSeek => return deepseek_models(),
         Provider::OpenRouter => return Vec::new(),
     };
     let models = list_output(opts, name, args, LIST_TIMEOUT)
@@ -327,6 +328,28 @@ fn antigravity_models() -> Vec<CliModel> {
             ..Default::default()
         })
         .to_vec()
+}
+
+/// DeepSeek's API models; the list is short and changes rarely, so it isn't fetched.
+pub fn deepseek_models() -> Vec<CliModel> {
+    [
+        (
+            aether_core::DEEPSEEK_DEFAULT_MODEL,
+            "DeepSeek V4 Flash",
+            "Fast, for everyday coding",
+            true,
+        ),
+        ("deepseek-v4-pro", "DeepSeek V4 Pro", "Deeper reasoning, slower", false),
+    ]
+    .map(|(id, name, description, default)| CliModel {
+        id: id.into(),
+        name: name.into(),
+        provider: "DeepSeek".into(),
+        default,
+        description: description.into(),
+        ..Default::default()
+    })
+    .to_vec()
 }
 
 pub fn codex_home_dir() -> PathBuf {

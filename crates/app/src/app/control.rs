@@ -9,7 +9,7 @@ use gpui_kit::{Context, SharedString, Window};
 use serde_json::{Value, json};
 
 use super::format::chat_spend;
-use super::{Bulk, CLIS, Chat, ChatApp, Delivery, now_ms, project_dir};
+use super::{Bulk, Chat, ChatApp, Delivery, now_ms, project_dir};
 use crate::board::model::{BoardCard, Col, shown};
 
 /// Which chats a chat-control tool acts on.
@@ -75,8 +75,8 @@ pub(crate) fn parse_filter(args: &Value, archived_default: bool) -> Result<Filte
     let provider = match text("provider") {
         None => None,
         Some(s) => Some(
-            CLIS.into_iter()
-                .chain([Provider::OpenRouter])
+            Provider::ALL
+                .into_iter()
                 .find(|p| p.key() == s)
                 .ok_or_else(|| format!(r#"unknown "provider" "{s}""#))?,
         ),

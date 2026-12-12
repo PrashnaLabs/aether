@@ -9,7 +9,7 @@ use aether_agent::usage::{
     read_claude_credentials, read_codex_token, read_openrouter_key,
 };
 use aether_core::{Appearance, CornerStyle, Provider, Role, Settings, Skill, effort_levels};
-use aether_driver::{CliModel, catalog::provider_label};
+use aether_driver::{CliModel, ProviderProbe, catalog::provider_label};
 use aether_ui::{Busy, CLI_DEFAULT, ModelItem, ProviderModels, busy_placeholder, favorite_key};
 use gpui_kit::{Context, SharedString, Window};
 
@@ -480,12 +480,12 @@ impl ChatApp {
         let id = chat.id;
         self.agent.close_session(&id.to_string());
         self.drop_btw(id);
-        let session = (provider == Provider::OpenRouter).then(|| self.next_session_id());
+        let session = provider.is_api().then(|| self.next_session_id());
         let chat = &mut self.chats[ix];
         if let Some(last) = chat.messages.last_mut() {
             last.handoff = Some(handoff);
         }
-        if chat.provider != Provider::OpenRouter && !chat.cli_session.is_empty() {
+        if !chat.provider.is_api() && !chat.cli_session.is_empty() {
             let usage = chat.messages.iter().rev().find(|m| {
                 m.role == aether_core::Role::Assistant
                     && (m.context_tokens.is_some() || m.context_window.is_some())
@@ -512,7 +512,7 @@ impl ChatApp {
         chat.fork_from.clear();
         chat.rollback_to.clear();
         chat.handoff_seen = None;
-        if provider != Provider::OpenRouter
+        if !provider.is_api()
             && let Some(pos) = chat
                 .agent_sessions
                 .iter()
@@ -666,25 +666,66 @@ impl ChatApp {
         self.update_settings(cx, |s| s.font_size = size);
     }
 
-    pub(crate) fn save_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let key = self.key_input.read(cx).value().trim().to_string();
+    /// Saves the key typed for an API provider and starts using it.
+    pub(crate) fn save_key(
+        &mut self,
+        provider: Provider,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let input = match provider {
+            Provider::DeepSeek => self.deepseek_key_input.clone(),
+            _ => self.key_input.clone(),
+        };
+        let key = input.read(cx).value().trim().to_string();
         if key.is_empty() {
             return;
         }
-        self.key_status = match settings::store_api_key(&key) {
-            Ok(()) => key_status(Some(KeySource::Keychain)),
+        let status = match settings::store_api_key(provider, &key) {
+            Ok(()) => key_status(provider, Some(KeySource::Keychain)),
             Err(e) => format!(
                 "Couldn't save to the system keychain ({e}). Using it for this session only."
             )
             .into(),
         };
-        self.api_key = Some(key);
-        self.key_input.update(cx, |input, cx| {
-            input.clean(window, cx);
+        input.update(cx, |input, cx| input.clean(window, cx));
+        match provider {
+            Provider::DeepSeek => {
+                self.deepseek_key_status = status;
+                self.set_deepseek_key(key, window, cx);
+            }
+            _ => {
+                self.key_status = status;
+                self.api_key = Some(key);
+                self.key_input.update(cx, |input, cx| {
+                    input.set_placeholder("Paste a new key to replace the current one", window, cx);
+                });
+                self.load_models(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(super) fn set_deepseek_key(
+        &mut self,
+        key: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.deepseek_key = Some(key);
+        self.probes.insert(Provider::DeepSeek, deepseek_probe(true));
+        self.deepseek_key_input.update(cx, |input, cx| {
             input.set_placeholder("Paste a new key to replace the current one", window, cx);
         });
-        self.load_models(window, cx);
-        cx.notify();
+        self.sync_selector(cx);
+    }
+
+    /// Key an API provider sends with; CLIs use their own logins.
+    pub(crate) fn key_for(&self, provider: Provider) -> Option<&String> {
+        match provider {
+            Provider::DeepSeek => self.deepseek_key.as_ref(),
+            _ => self.api_key.as_ref(),
+        }
     }
 
     pub(crate) fn model_prices_snapshot(&self) -> HashMap<String, (f64, f64)> {
@@ -745,13 +786,30 @@ impl ChatApp {
     }
 }
 
-pub(super) fn key_status(source: Option<KeySource>) -> SharedString {
+pub(super) fn key_status(provider: Provider, source: Option<KeySource>) -> SharedString {
+    let var = settings::key_names(provider).1;
+    let site = match provider {
+        Provider::DeepSeek => "platform.deepseek.com/api_keys",
+        _ => "openrouter.ai/keys",
+    };
     match source {
-        Some(KeySource::Keychain) => "Saved in your system keychain.",
-        Some(KeySource::Env) => "Using OPENROUTER_API_KEY from the environment. Save one here to keep it in your keychain.",
-        None => "No key yet. Create one at openrouter.ai/keys.",
+        Some(KeySource::Keychain) => "Saved in your system keychain.".into(),
+        Some(KeySource::Env) => {
+            format!("Using {var} from the environment. Save one here to keep it in your keychain.")
+                .into()
+        }
+        None => format!("No key yet. Create one at {site}.").into(),
     }
-    .into()
+}
+
+/// DeepSeek has no CLI to probe: its models are fixed and a key is what makes it usable.
+pub(super) fn deepseek_probe(has_key: bool) -> ProviderProbe {
+    ProviderProbe {
+        installed: has_key,
+        models: aether_driver::catalog::deepseek_models(),
+        status: if has_key { "Ready" } else { "Add an API key in Settings" }.into(),
+        ..Default::default()
+    }
 }
 
 /// Model a fresh chat on `provider` starts with: the last one picked there.
@@ -775,7 +833,7 @@ pub(super) fn binary_override(settings: &mut Settings, provider: Provider) -> Op
         Provider::Pi => Some(&mut settings.pi_binary),
         Provider::OpenCode => Some(&mut settings.opencode_binary),
         Provider::Antigravity => Some(&mut settings.antigravity_binary),
-        Provider::OpenRouter => None,
+        Provider::OpenRouter | Provider::DeepSeek => None,
     }
 }
 
@@ -880,6 +938,8 @@ fn default_context_limit(provider: Provider, model: &str) -> u64 {
         Provider::Antigravity if lower.starts_with("gpt-oss") => 131_072,
         Provider::Antigravity => 1_048_576,
         Provider::OpenCode | Provider::Pi => 200_000,
+        // ponytail: DeepSeek reports no window; its API caps V4 requests near here
+        Provider::DeepSeek => 128_000,
         Provider::OpenRouter if lower.contains("gemini") => 1_000_000,
         Provider::OpenRouter if lower.contains("gpt-4o") => 128_000,
         Provider::OpenRouter => 200_000,

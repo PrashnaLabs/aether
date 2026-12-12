@@ -554,6 +554,7 @@ async fn save_card(pool: &SqlitePool, card: &SavedCard) -> sqlx::Result<()> {
 fn provider_name(provider: &Provider) -> &'static str {
     match provider {
         Provider::OpenRouter => "openrouter",
+        Provider::DeepSeek => "deepseek",
         Provider::Claude => "claude",
         Provider::Codex => "codex",
         Provider::Pi => "pi",
@@ -566,6 +567,7 @@ fn provider_name(provider: &Provider) -> &'static str {
 /// the column default.
 fn parse_provider(name: &str) -> Provider {
     match name {
+        "deepseek" => Provider::DeepSeek,
         "claude" => Provider::Claude,
         "codex" => Provider::Codex,
         "pi" => Provider::Pi,

@@ -39,7 +39,7 @@ impl ChatApp {
 
         if !is_agent {
             // ==========================================
-            // NORMAL CHAT (OpenRouter / adk-rust)
+            // NORMAL CHAT (API providers / adk-rust)
             // ==========================================
             all.push(("clear".into(), "Clear chat history".into(), SlashCommand::ClearChat));
             all.push((
@@ -73,16 +73,8 @@ impl ChatApp {
                     SlashCommand::Reasoning(reasoning),
                 ));
             }
-            all.push((
-                "usage".into(),
-                "Show token and cost usage for OpenRouter".into(),
-                SlashCommand::Usage,
-            ));
-            all.push((
-                "cost".into(),
-                "Show token and cost usage for OpenRouter".into(),
-                SlashCommand::Usage,
-            ));
+            all.push(("usage".into(), "Show token and cost usage".into(), SlashCommand::Usage));
+            all.push(("cost".into(), "Show token and cost usage".into(), SlashCommand::Usage));
         } else {
             // ==========================================
             // AGENTS (Claude, Codex, Antigravity, OpenCode, Pi)

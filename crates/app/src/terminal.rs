@@ -37,7 +37,7 @@ pub(crate) fn resume_command(
         Provider::Pi => ("pi", "--session", &s.pi_binary),
         Provider::OpenCode => ("opencode", "--session", &s.opencode_binary),
         Provider::Antigravity => ("agy", "--conversation", &s.antigravity_binary),
-        Provider::OpenRouter => return None,
+        Provider::OpenRouter | Provider::DeepSeek => return None,
     };
     if session.is_empty() {
         return None;

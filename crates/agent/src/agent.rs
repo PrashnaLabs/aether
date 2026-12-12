@@ -578,7 +578,7 @@ impl Agent {
         for skill in &invoked {
             let _ = tx.unbounded_send(Update::Skill(skill.name.clone()));
         }
-        if settings.provider() != Provider::OpenRouter {
+        if !settings.provider().is_api() {
             return self.send_cli(text, attachments, settings, chat, history, tx, updates);
         }
         let always_allowed = self
@@ -1107,7 +1107,7 @@ fn real_driver(
         Provider::Pi => Box::new(PiDriver::spawn(opts, tx)),
         Provider::OpenCode => Box::new(OpencodeDriver::spawn(opts, tx)),
         Provider::Antigravity => Box::new(AntigravityDriver::spawn(opts, tx)),
-        Provider::OpenRouter => unreachable!("OpenRouter has no driver"),
+        Provider::OpenRouter | Provider::DeepSeek => unreachable!("{p:?} has no driver"),
     }
 }
 
@@ -1250,7 +1250,7 @@ fn missing_binary_error(provider: Provider, settings: &Settings) -> Option<Strin
             }
             return Some("agy is not installed; install it or set an explicit binary path".into());
         }
-        Provider::OpenRouter => return None,
+        Provider::OpenRouter | Provider::DeepSeek => return None,
     };
     match find_binary(name, override_path) {
         Some(_) => None,

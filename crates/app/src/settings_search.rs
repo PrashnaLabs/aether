@@ -341,7 +341,7 @@ static SETTING_CATALOG: &[SettingItem] = &[
         id: "reasoning",
         tab: SettingsTab::Model,
         title: "Reasoning effort",
-        description: "How much the OpenRouter model thinks before answering. Higher effort can take longer and cost more.",
+        description: "How much the OpenRouter or DeepSeek model thinks before answering. Higher effort can take longer and cost more.",
         keywords: &["effort", "budget", "thinking"],
     },
     SettingItem {
@@ -441,6 +441,13 @@ static SETTING_CATALOG: &[SettingItem] = &[
         title: "API key",
         description: "Stored in your system keychain, never in the settings file.",
         keywords: &["openrouter", "credentials", "token", "authentication", "secure"],
+    },
+    SettingItem {
+        id: "deepseek-api-key",
+        tab: SettingsTab::Model,
+        title: "DeepSeek API key",
+        description: "Lets DeepSeek chats run. Stored in your system keychain, never in the settings file.",
+        keywords: &["deepseek", "credentials", "token", "authentication", "secure"],
     },
     SettingItem {
         id: "org-enabled",

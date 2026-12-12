@@ -183,8 +183,12 @@ impl ChatApp {
                 let probe = self.probes.get(&provider);
                 let state = match provider {
                     Provider::OpenRouter => {
-                        openrouter_health(self.api_key.is_some(), self.models.len())
+                        api_health(self.key_for(provider).is_some(), self.models.len())
                     }
+                    Provider::DeepSeek => api_health(
+                        self.key_for(provider).is_some(),
+                        probe.map_or(0, |p| p.models.len()),
+                    ),
                     _ => health(probe),
                 };
                 let health = match state {
@@ -229,7 +233,7 @@ pub(crate) fn health(probe: Option<&ProviderProbe>) -> Health {
     }
 }
 
-pub(crate) fn openrouter_health(has_key: bool, models: usize) -> Health {
+pub(crate) fn api_health(has_key: bool, models: usize) -> Health {
     match has_key {
         true => Health::Ready(format!("Key set · {models} models")),
         false => Health::Degraded("Add an API key in Settings".into()),
@@ -238,7 +242,7 @@ pub(crate) fn openrouter_health(has_key: bool, models: usize) -> Health {
 
 pub(crate) fn version_text(provider: Provider, probe: Option<&ProviderProbe>) -> String {
     match provider {
-        Provider::OpenRouter => "built-in".into(),
+        Provider::OpenRouter | Provider::DeepSeek => "built-in".into(),
         _ => probe.and_then(|p| p.version.clone()).unwrap_or_default(),
     }
 }
