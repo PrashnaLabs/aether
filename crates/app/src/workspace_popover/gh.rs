@@ -8,10 +8,15 @@ use aether_core::{find_binary, home_dir, repaired_path};
 
 use super::model::{GhState, first_stderr_line, gh_state};
 
-pub(super) const QUICK: Duration = Duration::from_secs(15);
-pub(super) const SLOW: Duration = Duration::from_secs(120);
+pub(crate) const QUICK: Duration = Duration::from_secs(15);
+pub(crate) const SLOW: Duration = Duration::from_secs(120);
 
 pub(super) fn run(cwd: &Path, args: &[String], timeout: Duration) -> Result<(), String> {
+    output(cwd, args, timeout).map(drop)
+}
+
+/// Runs `gh args` in `cwd` and returns what it printed, or its first error line.
+pub(crate) fn output(cwd: &Path, args: &[String], timeout: Duration) -> Result<String, String> {
     let bin = find_binary("gh", "").ok_or("GitHub CLI not found")?;
     let mut child = aether_core::command(bin)
         .args(args)
@@ -24,25 +29,32 @@ pub(super) fn run(cwd: &Path, args: &[String], timeout: Duration) -> Result<(), 
         .env_remove("SSH_ASKPASS")
         .envs(aether_git::batch_ssh(cwd))
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
-    let mut stderr = child.stderr.take();
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut out = Vec::new();
-        if let Some(pipe) = stderr.as_mut() {
-            let _ = pipe.read_to_end(&mut out);
-        }
-        let _ = tx.send(out);
-    });
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut out = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut out);
+            }
+            let _ = tx.send(out);
+        });
+        rx
+    };
+    let stdout = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let stderr = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
     let deadline = Instant::now() + timeout;
     loop {
         match child.try_wait().map_err(|e| e.to_string())? {
-            Some(status) if status.success() => return Ok(()),
+            Some(status) if status.success() => {
+                let out = stdout.recv_timeout(Duration::from_secs(5)).unwrap_or_default();
+                return Ok(String::from_utf8_lossy(&out).into_owned());
+            }
             Some(_) => {
-                let err = rx.recv_timeout(Duration::from_secs(1)).unwrap_or_default();
+                let err = stderr.recv_timeout(Duration::from_secs(1)).unwrap_or_default();
                 return Err(first_stderr_line(&String::from_utf8_lossy(&err)));
             }
             None if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),

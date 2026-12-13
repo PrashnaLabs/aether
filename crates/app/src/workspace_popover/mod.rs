@@ -12,7 +12,7 @@ use gpui_kit::{
 use crate::app::ChatApp;
 
 mod branch;
-mod gh;
+pub(crate) mod gh;
 mod model;
 mod remote;
 mod rows;

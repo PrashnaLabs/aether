@@ -669,6 +669,7 @@ impl ChatApp {
             quotes: HashMap::new(),
             checks: HashMap::new(),
             setup_open: false,
+            card_prs: HashMap::new(),
             btw: HashMap::new(),
             btw_open: false,
             workspace_open: false,

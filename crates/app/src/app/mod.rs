@@ -644,6 +644,8 @@ pub(crate) struct ChatApp {
     quotes: HashMap<i64, SharedString>,
     /// After-turn checks in flight, by chat id.
     pub(crate) checks: HashMap<i64, chat::RunningChecks>,
+    /// Pull requests of board cards' branches, by card id, as last fetched.
+    pub(crate) card_prs: HashMap<i64, crate::board::PrInfo>,
     /// The agent setup card was asked for from the palette.
     pub(crate) setup_open: bool,
     /// In-memory `/btw` thread per chat id; one thread, many follow-ups; never saved.
