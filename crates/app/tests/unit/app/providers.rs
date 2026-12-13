@@ -141,6 +141,24 @@ fn deepseek_offers_its_models_and_waits_for_a_key() {
     assert!(items.iter().all(|i| i.id != CLI_DEFAULT));
     assert_eq!(picker_value(Provider::DeepSeek, "", &items), aether_core::DEEPSEEK_DEFAULT_MODEL);
     assert!(key_status(Provider::DeepSeek, None).contains("platform.deepseek.com"));
-    assert!(key_status(Provider::DeepSeek, Some(KeySource::Env)).contains("DEEPSEEK_API_KEY"));
-    assert!(key_status(Provider::OpenRouter, Some(KeySource::Env)).contains("OPENROUTER_API_KEY"));
+    assert!(
+        key_status(Provider::DeepSeek, Some(("sk-x", KeySource::Env))).contains("DEEPSEEK_API_KEY")
+    );
+    assert!(
+        key_status(Provider::OpenRouter, Some(("sk-x", KeySource::Env)))
+            .contains("OPENROUTER_API_KEY")
+    );
+}
+
+#[test]
+fn key_status_shows_only_the_keys_last_four_characters() {
+    let key = "sk-or-v1-0123456789abcdef";
+    let status = key_status(Provider::OpenRouter, Some((key, KeySource::Keychain)));
+    assert_eq!(status.as_ref(), "Saved in your system keychain (ends in cdef).");
+    assert!(!status.contains("0123"));
+    let env = key_status(Provider::OpenRouter, Some((key, KeySource::Env)));
+    assert!(env.contains("OPENROUTER_API_KEY (ends in cdef)"));
+    // Too short to hint at without revealing most of it.
+    let short = key_status(Provider::DeepSeek, Some(("sk-abcd", KeySource::Keychain)));
+    assert_eq!(short.as_ref(), "Saved in your system keychain.");
 }

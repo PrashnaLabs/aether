@@ -41,7 +41,8 @@ impl ChatApp {
         let store = open_store(&agent);
         let mut app = Self::with_state(agent, settings, key, store, true, window, cx);
         let deepseek = settings::api_key(Provider::DeepSeek);
-        app.deepseek_key_status = key_status(Provider::DeepSeek, deepseek.as_ref().map(|k| k.1));
+        app.deepseek_key_status =
+            key_status(Provider::DeepSeek, deepseek.as_ref().map(|(k, s)| (k.as_str(), *s)));
         if let Some((key, _)) = deepseek {
             app.set_deepseek_key(key, window, cx);
         }
@@ -535,7 +536,8 @@ impl ChatApp {
             async {}
         }));
         let deepseek_key_status = key_status(Provider::DeepSeek, None);
-        let key_status = key_status(Provider::OpenRouter, key.as_ref().map(|(_, source)| *source));
+        let key_status =
+            key_status(Provider::OpenRouter, key.as_ref().map(|(k, s)| (k.as_str(), *s)));
         let mut app = Self {
             image_viewers: HashMap::new(),
             chat_id_highwater: 0,

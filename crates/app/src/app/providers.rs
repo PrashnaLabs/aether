@@ -682,7 +682,7 @@ impl ChatApp {
             return;
         }
         let status = match settings::store_api_key(provider, &key) {
-            Ok(()) => key_status(provider, Some(KeySource::Keychain)),
+            Ok(()) => key_status(provider, Some((&key, KeySource::Keychain))),
             Err(e) => format!(
                 "Couldn't save to the system keychain ({e}). Using it for this session only."
             )
@@ -845,20 +845,34 @@ impl ChatApp {
     }
 }
 
-pub(super) fn key_status(provider: Provider, source: Option<KeySource>) -> SharedString {
+pub(super) fn key_status(provider: Provider, key: Option<(&str, KeySource)>) -> SharedString {
     let var = settings::key_names(provider).1;
     let site = match provider {
         Provider::DeepSeek => "platform.deepseek.com/api_keys",
         _ => "openrouter.ai/keys",
     };
-    match source {
-        Some(KeySource::Keychain) => "Saved in your system keychain.".into(),
-        Some(KeySource::Env) => {
-            format!("Using {var} from the environment. Save one here to keep it in your keychain.")
-                .into()
+    match key {
+        Some((key, KeySource::Keychain)) => {
+            format!("Saved in your system keychain{}.", key_hint(key)).into()
         }
+        Some((key, KeySource::Env)) => format!(
+            "Using {var}{} from the environment. Save one here to keep it in your keychain.",
+            key_hint(key)
+        )
+        .into(),
         None => format!("No key yet. Create one at {site}.").into(),
     }
+}
+
+/// The key's last four characters, enough to match it against the provider's key list.
+/// Short keys get no hint, so the hint never gives away most of a key.
+fn key_hint(key: &str) -> String {
+    let chars: Vec<char> = key.chars().collect();
+    if chars.len() < 12 {
+        return String::new();
+    }
+    let tail: String = chars[chars.len() - 4..].iter().collect();
+    format!(" (ends in {tail})")
 }
 
 /// DeepSeek has no CLI to probe: its models are fixed and a key is what makes it usable.
