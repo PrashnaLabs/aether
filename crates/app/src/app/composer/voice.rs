@@ -7,10 +7,11 @@ use std::time::{Duration, Instant};
 use aether_voice::{Dictation, Heard, MODEL_BYTES, Transcript, VoiceError};
 use futures::StreamExt;
 use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::input::TextareaState;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Disableable, IconName, Sizable, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, AppContext, Context, SharedString, Task, Window, div};
+use gpui_kit::{AnyElement, App, AppContext, Context, Entity, SharedString, Task, Window, div};
 
 use crate::app::{ChatApp, project_dir};
 
@@ -19,6 +20,63 @@ const MAX_RECORDING: Duration = Duration::from_secs(600);
 const LIVE_TICK: Duration = Duration::from_millis(250);
 /// Live words shown in the banner; older ones scroll off the front.
 const LIVE_CHARS: usize = 120;
+
+/// Words written into the composer while they are spoken, then swapped for the final text.
+pub(crate) struct LiveInsert {
+    composer: Entity<TextareaState>,
+    /// Where the words sit once the first ones are in, and the text put there.
+    spot: Option<(usize, String)>,
+    /// The whole box right after the last write: anything else means the user edited it.
+    value: String,
+}
+
+impl LiveInsert {
+    pub(crate) fn new(composer: Entity<TextareaState>) -> Self {
+        Self { composer, spot: None, value: String::new() }
+    }
+
+    /// Puts the latest words in the box. False once the user has changed the box.
+    pub(crate) fn show(&mut self, words: &str, window: &mut Window, cx: &mut App) -> bool {
+        self.composer.update(cx, |input, cx| {
+            let value = input.value().to_string();
+            let range = match &self.spot {
+                None => input.selected_range(),
+                Some(_) if value != self.value => return false,
+                Some((start, put)) => *start..start + put.len(),
+            };
+            let spaced = dictated_over(&value, range.clone(), words);
+            input.set_selected_range(range.clone(), cx);
+            input.replace(spaced.clone(), window, cx);
+            self.spot = Some((range.start, spaced));
+            self.value = input.value().to_string();
+            true
+        })
+    }
+
+    /// Swaps the shown words for `text`. False when nothing was shown, so the text
+    /// still has to go in. Words the user already rewrote are left as they are.
+    pub(crate) fn land(&self, text: &str, window: &mut Window, cx: &mut App) -> bool {
+        let Some((start, put)) = &self.spot else { return false };
+        self.composer.update(cx, |input, cx| {
+            let value = input.value().to_string();
+            let range = *start..start + put.len();
+            if value == self.value || value.get(range.clone()) == Some(put.as_str()) {
+                let spaced = if text.is_empty() {
+                    String::new()
+                } else {
+                    dictated_over(&value, range.clone(), text)
+                };
+                input.set_selected_range(range, cx);
+                input.replace(spaced, window, cx);
+            }
+        });
+        true
+    }
+
+    fn shown(&self) -> bool {
+        self.spot.is_some()
+    }
+}
 const MUTED: &str = if cfg!(target_os = "macos") {
     "Aether can't hear your microphone. Check System Settings > Privacy & Security > Microphone."
 } else {
@@ -46,9 +104,11 @@ pub(crate) enum VoiceState {
         chat: i64,
         recording: Dictation,
         started: Instant,
-        /// What the banner shows: the words so far and the clock's second.
+        /// The words so far and the clock's second, as last shown.
         words: String,
         second: u64,
+        /// Writes the words into the composer; `None` shows them in the banner instead.
+        live: Option<Box<LiveInsert>>,
     },
     Transcribing {
         chat: i64,
@@ -104,9 +164,9 @@ pub(crate) fn voice_copy(state: &VoiceState, seconds: u64) -> Option<String> {
             (*done as f64 * 100. / MODEL_BYTES as f64).round()
         )),
         VoiceState::Opening { .. } => Some("Starting microphone…".into()),
-        VoiceState::Recording { words, .. } => {
+        VoiceState::Recording { words, live, .. } => {
             let clock = format!("Listening {}:{:02}", seconds / 60, seconds % 60);
-            Some(if words.is_empty() {
+            Some(if words.is_empty() || live.is_some() {
                 clock
             } else {
                 format!("{clock} · {}", latest_words(words))
@@ -187,8 +247,9 @@ impl ChatApp {
         let button = |id: &'static str, label: &'static str| {
             aether_ui::button(id).ghost().xsmall().label(label).debug_selector(|| id.into())
         };
-        let cancel = button("voice-cancel", "Cancel")
-            .on_click(self.session_listener(cx, |this, _, _, cx| this.cancel_voice(cx)));
+        let cancel = button("voice-cancel", "Cancel").on_click(
+            self.session_listener(cx, |this, _, window, cx| this.discard_voice(window, cx)),
+        );
         let actions = match &self.voice {
             VoiceState::Idle => h_flex().child(button("voice-dismiss", "Dismiss").on_click(
                 self.session_listener(cx, |this, _, _, cx| {
@@ -370,7 +431,11 @@ impl ChatApp {
             Ok(recording) => {
                 let started = Instant::now();
                 let (words, second) = (String::new(), 0);
-                self.voice = VoiceState::Recording { chat, recording, started, words, second };
+                // the expanded editor overwrites the composer when it closes: words wait for Done
+                let live = (self.chats[self.active].id == chat && self.draft_editor.is_none())
+                    .then(|| Box::new(LiveInsert::new(self.composer.clone())));
+                self.voice =
+                    VoiceState::Recording { chat, recording, started, words, second, live };
                 self.watch_recording(started, window, cx);
             }
             Err(error) => {
@@ -408,7 +473,9 @@ impl ChatApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let VoiceState::Recording { recording, started: current, words, second, .. } =
+        let editor_opened = self.draft_editor.is_some();
+        let active = self.chats[self.active].id;
+        let VoiceState::Recording { chat, recording, started: current, words, second, live } =
             &mut self.voice
         else {
             return false;
@@ -419,11 +486,23 @@ impl ChatApp {
         let failure = recording.failure();
         if failure.is_none() && !recording.ended() && started.elapsed() < MAX_RECORDING {
             let (latest, now) = (recording.live_text(), started.elapsed().as_secs());
+            // like Claude Code: editing the prompt ends dictation
+            let mut edited = live.is_some() && editor_opened && *chat == active;
             if latest != *words || now != *second {
+                if let Some(live) = live
+                    && latest != *words
+                    && !latest.is_empty()
+                {
+                    edited |= !live.show(&latest, window, cx);
+                }
                 (*words, *second) = (latest, now);
                 cx.notify();
             }
-            return true;
+            if !edited {
+                return true;
+            }
+            self.stop_voice(window, cx);
+            return false;
         }
         if let Some(failure) = failure {
             self.voice_note = Some(VoiceError::Capture(failure).to_string().into());
@@ -433,8 +512,10 @@ impl ChatApp {
     }
 
     pub(crate) fn stop_voice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (chat, recording) = match std::mem::take(&mut self.voice) {
-            VoiceState::Recording { chat, recording, .. } => (chat, recording),
+        let (chat, recording, live) = match std::mem::take(&mut self.voice) {
+            VoiceState::Recording { chat, recording, live, .. } => {
+                (chat, recording, live.map(|l| *l))
+            }
             other => return self.voice = other,
         };
         self.voice = VoiceState::Transcribing { chat };
@@ -442,18 +523,21 @@ impl ChatApp {
         let work = cx.background_spawn(async move {
             transcript_outcome(recording.finish(), aether_voice::model_path().as_deref())
         });
-        self.settle_transcript(chat, work, window, cx);
+        self.settle_transcript(chat, work, live, window, cx);
     }
 
     pub(in crate::app) fn settle_transcript(
         &self,
         chat: i64,
         work: Task<Result<String, String>>,
+        live: Option<LiveInsert>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
         cx.spawn_in(window, async move |this, cx| {
             let outcome = work.await;
+            // the words shown while speaking already sit in the chat's draft
+            let shown = live.as_ref().is_some_and(LiveInsert::shown);
             this.update(cx, |this, cx| {
                 this.voice = VoiceState::Idle;
                 if let Err(note) = &outcome {
@@ -464,9 +548,12 @@ impl ChatApp {
             })
             .ok();
             let Ok(text) = outcome else { return };
-            let delivered = this
-                .update_in(cx, |this, window, cx| this.deliver_transcript(chat, &text, window, cx));
-            if delivered.is_err() {
+            let delivered = this.update_in(cx, |this, window, cx| {
+                if !live.as_ref().is_some_and(|live| live.land(&text, window, cx)) {
+                    this.deliver_transcript(chat, &text, window, cx);
+                }
+            });
+            if delivered.is_err() && !shown {
                 this.update(cx, |this, cx| {
                     this.append_to_draft(chat, &text);
                     cx.notify();
@@ -536,6 +623,14 @@ impl ChatApp {
         self.voice_note = Some(note);
         self.voice = VoiceState::Idle;
         cx.notify();
+    }
+
+    /// Cancel, taking back any words already written into the composer.
+    fn discard_voice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let VoiceState::Recording { live: Some(live), .. } = &self.voice {
+            live.land("", window, cx);
+        }
+        self.cancel_voice(cx);
     }
 
     pub(crate) fn cancel_voice(&mut self, cx: &mut Context<Self>) {
