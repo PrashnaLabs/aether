@@ -363,6 +363,7 @@ fn script_names_are_unique_per_project() {
         name: name.into(),
         command: "x".into(),
         on_new_worktree: false,
+        after_turn: false,
     };
     let list = [script("dev"), script("test")];
     assert!(script_name_taken(&list, "dev", None));
@@ -382,6 +383,7 @@ fn script_labels_say_run_or_stop() {
         name: "dev".into(),
         command: "pnpm dev".into(),
         on_new_worktree: false,
+        after_turn: false,
     };
     assert_eq!(script_action(&script.name, false), "Run dev");
     assert_eq!(script_action(&script.name, true), "Stop dev");

@@ -13,6 +13,8 @@ use std::rc::Rc;
 use super::{Chat, ChatApp, ChatViewMode, Page, chat_cwd};
 
 mod checkpoint;
+mod checks;
+pub(crate) use checks::RunningChecks;
 mod commands;
 mod create;
 pub(super) use create::{limit_hit, reattach_wanted};

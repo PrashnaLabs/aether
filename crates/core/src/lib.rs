@@ -516,6 +516,22 @@ pub struct Checkpoint {
     pub after: String,
 }
 
+/// One after-turn check: a project script run in the chat's folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckRun {
+    pub name: String,
+    pub command: String,
+    pub passed: bool,
+    /// `None` when it was stopped or couldn't start.
+    #[serde(default)]
+    pub exit_code: Option<i32>,
+    /// The end of what it printed, stdout and stderr together.
+    #[serde(default)]
+    pub output: String,
+    #[serde(default)]
+    pub ms: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SentWith {
     pub model: String,
@@ -575,6 +591,9 @@ pub struct Message {
     /// Work-tree snapshots around this reply's turn, for undoing it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checkpoint: Option<Checkpoint>,
+    /// The project's after-turn checks, run once the turn's changes landed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<CheckRun>,
     /// Loaded from disk: when its run started is unknown.
     #[serde(skip)]
     pub restored: bool,
@@ -615,6 +634,7 @@ impl Message {
             served_model: None,
             error: None,
             checkpoint: None,
+            checks: Vec::new(),
             restored: false,
             started: Instant::now(),
             thinking_since: None,
@@ -647,6 +667,7 @@ impl Message {
             served_model: None,
             error: None,
             checkpoint: None,
+            checks: Vec::new(),
             restored: false,
             started: Instant::now(),
             thinking_since: None,

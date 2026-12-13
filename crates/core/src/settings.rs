@@ -859,12 +859,15 @@ impl DateFormat {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProjectScript {
     pub name: String,
     pub command: String,
     #[serde(default)]
     pub on_new_worktree: bool,
+    /// Runs after each agent turn that changes files, as a check on the turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_turn: bool,
 }
 
 /// The editor used when opening notes without an explicit editor override.

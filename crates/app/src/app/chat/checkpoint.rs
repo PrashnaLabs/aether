@@ -92,7 +92,11 @@ impl ChatApp {
         let Some(reply) = chat.messages.get_mut(reply_ix) else { return };
         if end {
             let Some(checkpoint) = &mut reply.checkpoint else { return };
+            let changed = checkpoint.before != tree;
             checkpoint.after = tree;
+            if changed {
+                self.start_checks(ix, reply_ix, cx);
+            }
         } else {
             reply.checkpoint = Some(Checkpoint { before: tree, after: String::new() });
             if reply.ended_at_ms.is_some() {

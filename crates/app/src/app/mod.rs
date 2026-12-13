@@ -639,6 +639,8 @@ pub(crate) struct ChatApp {
     pub(crate) attaching: HashMap<i64, usize>,
     /// Reply text each chat's next message quotes, by chat id.
     quotes: HashMap<i64, SharedString>,
+    /// After-turn checks in flight, by chat id.
+    pub(crate) checks: HashMap<i64, chat::RunningChecks>,
     /// In-memory `/btw` thread per chat id; one thread, many follow-ups; never saved.
     pub(crate) btw: HashMap<i64, chat::BtwThread>,
     /// Whether the BTW panel shows (right sidebar in Tabbed, a tab otherwise).

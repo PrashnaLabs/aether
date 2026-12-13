@@ -5,7 +5,12 @@ use crate::app::chat_with;
 use super::*;
 
 fn script(name: &str, setup: bool) -> ProjectScript {
-    ProjectScript { name: name.into(), command: "x".into(), on_new_worktree: setup }
+    ProjectScript {
+        name: name.into(),
+        command: "x".into(),
+        on_new_worktree: setup,
+        after_turn: false,
+    }
 }
 
 fn job(names: &[&str], current: usize, failed: Option<SetupFailure>) -> SetupJob {
