@@ -109,7 +109,7 @@ fn rank(mode: AccessMode) -> u8 {
     }
 }
 
-pub(super) fn child_access(lead: AccessMode, child: Provider) -> Result<AccessMode, String> {
+pub(crate) fn child_access(lead: AccessMode, child: Provider) -> Result<AccessMode, String> {
     AccessMode::for_provider(child)
         .iter()
         .copied()
@@ -275,7 +275,7 @@ pub(super) fn delivery_text(child: &Chat, reply: &Message, outcome: &str) -> Str
 }
 
 // ponytail: sync git on the UI thread (3s timeout), move off-thread if spawns stutter
-pub(super) fn worktree_base(lead: &Chat, folder: &Path) -> Result<String, String> {
+pub(crate) fn worktree_base(lead: &Chat, folder: &Path) -> Result<String, String> {
     let info = aether_git::branch_info(folder)
         .ok_or("the lead's folder isn't a git repository; spawn without worktree")?;
     if info.detached && lead.worktree_branch.is_empty() {
