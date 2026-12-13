@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use aether_core::{Provider, home_dir};
+use aether_core::home_dir;
 use aether_git::{RemoveCheck, RemoveError};
 use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::{ActiveTheme, checkbox::Checkbox, v_flex};
@@ -20,7 +20,7 @@ impl ChatApp {
             .filter(|&ix| {
                 let chat = &self.chats[ix];
                 !path.as_os_str().is_empty()
-                    && chat.provider != Provider::OpenRouter
+                    && !chat.provider.is_api()
                     && !chat.worktree_removed()
                     && (Path::new(&chat.worktree_path) == path
                         || chat_cwd(chat, root).starts_with(path))

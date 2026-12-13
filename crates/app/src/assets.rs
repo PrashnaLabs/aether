@@ -119,13 +119,15 @@ gpui_kit::assets::icon_assets!(
     ]
 );
 
-const PROVIDER_ICONS: [(&str, &[u8]); 6] = [
+const PROVIDER_ICONS: [(&str, &[u8]); 8] = [
     ("icons/provider-claude.svg", include_bytes!("../assets/icons/provider-claude.svg")),
     ("icons/provider-codex.svg", include_bytes!("../assets/icons/provider-codex.svg")),
     ("icons/provider-pi.svg", include_bytes!("../assets/icons/provider-pi.svg")),
     ("icons/provider-opencode.svg", include_bytes!("../assets/icons/provider-opencode.svg")),
     ("icons/provider-antigravity.svg", include_bytes!("../assets/icons/provider-antigravity.svg")),
     ("icons/provider-openrouter.svg", include_bytes!("../assets/icons/provider-openrouter.svg")),
+    ("icons/provider-deepseek.svg", include_bytes!("../assets/icons/provider-deepseek.svg")),
+    ("icons/provider-local.svg", include_bytes!("../assets/icons/provider-local.svg")),
 ];
 
 static ACTIVE_PACK: OnceLock<IconPack> = OnceLock::new();

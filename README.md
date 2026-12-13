@@ -25,7 +25,9 @@ the agent CLIs you already have installed and signed in to.
 ## Features
 
 - **Every agent in one place.** Chat with Claude Code, Codex, OpenCode, Pi, and
-  Antigravity through their own CLIs, or with any OpenRouter model directly.
+  Antigravity through their own CLIs, with any OpenRouter or DeepSeek model
+  directly, or with models on your own machine through Ollama, LM Studio, or
+  any OpenAI-compatible server.
   Tool approvals, questions, plans, and subagents show up in one transcript.
 - **Side by side.** Split, float, or detach sessions into their own windows.
   Layouts, drafts, and window positions come back after a restart.
@@ -283,7 +285,7 @@ references for agent wiring, transcript rendering, git, and terminal UX:
   Waku code is included.
 - [T3 Code](https://github.com/pingdotgg/t3code), MIT
 
-Claude, Codex, OpenCode, Pi, Antigravity, and OpenRouter are trademarks of
+Claude, Codex, OpenCode, Pi, Antigravity, OpenRouter, and DeepSeek are trademarks of
 their respective owners. Their logos appear only to identify each provider.
 They are not covered by Aether's license, and Aether is not affiliated with
 or endorsed by them.

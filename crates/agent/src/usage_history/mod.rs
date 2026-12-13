@@ -1,5 +1,5 @@
 //! Local usage history across Claude Code, Codex, Pi, OpenCode, Antigravity,
-//! and OpenRouter/Aether chats.
+//! and OpenRouter/DeepSeek/Aether chats.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -106,10 +106,12 @@ pub enum UsageProvider {
     OpenCode,
     Antigravity,
     OpenRouter,
+    DeepSeek,
+    Local,
 }
 
 impl UsageProvider {
-    pub const COUNT: usize = 6;
+    pub const COUNT: usize = 8;
     pub const ALL: [UsageProvider; Self::COUNT] = [
         UsageProvider::Claude,
         UsageProvider::Codex,
@@ -117,6 +119,8 @@ impl UsageProvider {
         UsageProvider::OpenCode,
         UsageProvider::Antigravity,
         UsageProvider::OpenRouter,
+        UsageProvider::DeepSeek,
+        UsageProvider::Local,
     ];
 
     pub fn label(self) -> &'static str {
@@ -127,6 +131,8 @@ impl UsageProvider {
             UsageProvider::OpenCode => "OpenCode",
             UsageProvider::Antigravity => "Antigravity",
             UsageProvider::OpenRouter => "OpenRouter",
+            UsageProvider::DeepSeek => "DeepSeek",
+            UsageProvider::Local => "Local models",
         }
     }
 
@@ -138,6 +144,8 @@ impl UsageProvider {
             UsageProvider::OpenCode => 3,
             UsageProvider::Antigravity => 4,
             UsageProvider::OpenRouter => 5,
+            UsageProvider::DeepSeek => 6,
+            UsageProvider::Local => 7,
         }
     }
 
@@ -149,6 +157,8 @@ impl UsageProvider {
             Provider::OpenCode => UsageProvider::OpenCode,
             Provider::Antigravity => UsageProvider::Antigravity,
             Provider::OpenRouter => UsageProvider::OpenRouter,
+            Provider::DeepSeek => UsageProvider::DeepSeek,
+            Provider::Local => UsageProvider::Local,
         }
     }
 }

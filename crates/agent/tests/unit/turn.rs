@@ -68,3 +68,36 @@ fn user_content_inlines_short_text_files_and_sends_the_rest_as_data() {
     let Err(e) = user_content("x".into(), &[huge]) else { panic!("huge file was sent") };
     assert!(e.to_string().contains("huge.pdf is over 10 MB"), "{e}");
 }
+
+#[test]
+fn deepseek_thinks_only_when_reasoning_is_asked_for() {
+    let off = deepseek_config("k".into(), "deepseek-flash".into(), Reasoning::Off);
+    assert_eq!((off.thinking, off.reasoning_effort), (None, None));
+    assert_eq!(off.model, "deepseek-flash");
+    let low = deepseek_config("k".into(), "m".into(), Reasoning::Low);
+    assert_eq!(low.thinking, Some(ThinkingMode::Enabled));
+    assert_eq!(low.reasoning_effort, Some(ReasoningEffort::High));
+    let high = deepseek_config("k".into(), "m".into(), Reasoning::High);
+    assert_eq!(high.reasoning_effort, Some(ReasoningEffort::Max));
+    // OpenRouter's reasoning block stays out of DeepSeek requests
+    let config = request_config(Provider::DeepSeek, Reasoning::High).unwrap();
+    assert_eq!(
+        format!("{config:?}"),
+        format!("{:?}", request_config(Provider::OpenRouter, Reasoning::Off).unwrap())
+    );
+}
+
+#[test]
+fn local_errors_name_the_server_not_deepseek() {
+    let unreachable = local_error(AdkError::model(
+        "DeepSeek API request failed: error sending request for url (http://localhost:11434/v1/chat/completions)",
+    ));
+    assert!(
+        unreachable.message.starts_with("Couldn't reach the local model server: error sending")
+    );
+    let refused =
+        local_error(AdkError::model("DeepSeek API error (HTTP 404 Not Found): model not found"));
+    assert_eq!(refused.message, "Local model server error (HTTP 404 Not Found): model not found");
+    let garbled = local_error(AdkError::model("invalid DeepSeek event data"));
+    assert_eq!(garbled.message, "the local model server sent a reply Aether can't read");
+}

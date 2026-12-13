@@ -258,10 +258,12 @@ pub fn scan(
         aggregator.add(&record, rates);
     }
 
-    // OpenRouter and Aether-stored chats (skipping CLI sessions already counted from disk).
+    // API and Aether-stored chats (skipping CLI sessions already counted from disk).
     for record in collect_saved_chat_records(saved_chats) {
-        if record.provider != UsageProvider::OpenRouter
-            && !record.session_id.is_empty()
+        if !matches!(
+            record.provider,
+            UsageProvider::OpenRouter | UsageProvider::DeepSeek | UsageProvider::Local
+        ) && !record.session_id.is_empty()
             && native_sessions.contains(&record.session_id)
         {
             continue;

@@ -1,4 +1,5 @@
 use super::*;
+use aether_core::Provider;
 
 #[test]
 fn remove_summary_names_what_is_lost_and_what_is_kept() {

@@ -75,7 +75,7 @@ fn record_missed_turn(chat: &mut Chat, reply_ix: usize, accepted: bool) {
     if accepted {
         return;
     }
-    if chat.provider == Provider::OpenRouter || chat.cli_session.is_empty() {
+    if chat.provider.is_api() || chat.cli_session.is_empty() {
         if let Some(handoff) = &mut chat.handoff_seen {
             handoff.pending = false;
         }
@@ -158,6 +158,11 @@ pub(crate) fn save_due(now_ms: i64, saved_ms: i64) -> bool {
     now_ms - saved_ms >= SAVE_EVERY_MS
 }
 
+/// Why a keyed API chat can't send yet.
+pub(in crate::app) fn missing_key(provider: Provider) -> String {
+    format!("No {} API key. Add one in Settings.", provider.label())
+}
+
 impl ChatApp {
     /// Sends the composer's text. While a reply streams it joins the chat's
     /// queue, unless it replaces an edited message.
@@ -205,10 +210,7 @@ impl ChatApp {
         self.composer_history_index = None;
         self.composer_draft = None;
         let chat = &self.chats[self.active];
-        if self.editing.is_none()
-            && chat.messages.is_empty()
-            && chat.provider != Provider::OpenRouter
-        {
+        if self.editing.is_none() && chat.messages.is_empty() && !chat.provider.is_api() {
             match worktree_target(chat) {
                 WorktreeTarget::Create(base) => {
                     let custom = self.worktree_name_input.read(cx).value();
@@ -377,14 +379,14 @@ impl ChatApp {
                 self.drop_request(id, window, cx);
             }
         }
+        let model = self.sending_model(&self.chats[ix]);
         let chat = &mut self.chats[ix];
-        let model = chat.model(&self.settings);
         let prev = chat.messages.len().checked_sub(1);
         chat.stopped = false;
         if let Some(cancel) = chat.cancel.take() {
             cancel.cancel();
         }
-        if chat.cwd.is_empty() && provider != Provider::OpenRouter {
+        if chat.cwd.is_empty() && !provider.is_api() {
             chat.cwd = chat_cwd(chat, &self.settings.workspace_root).display().to_string();
         }
         chat.turn_at = now_ms();
@@ -406,13 +408,17 @@ impl ChatApp {
         self.persist(ix);
         self.unhide_project(ix);
 
-        // Only OpenRouter needs the API key; CLI providers use their own logins.
-        if provider == Provider::OpenRouter && self.api_key.is_none() {
+        // API chats need a key or a server; CLI providers use their own logins.
+        if let Some(why) = self.api_blocker(ix) {
             let reply = &mut self.chats[ix].messages[reply_ix];
-            reply.apply(Update::Error("No OpenRouter API key. Add one in Settings.".into()));
+            reply.apply(Update::Error(why));
             reply.finish();
             self.persist(ix);
             self.list_turn(ix, prev, follow, cx);
+            if provider == Provider::Local {
+                // the server may have started since; the next send finds it
+                self.probe_providers(&[Provider::Local], window, cx);
+            }
             return cx.notify();
         }
         if self.chats[ix].handoff_seen.as_ref().is_some_and(|h| h.pending) {
@@ -427,7 +433,7 @@ impl ChatApp {
         self.chats[ix].fork_from.clear();
         self.chats[ix].rollback_to.clear();
         self.persist(ix);
-        let key = self.api_key.clone().unwrap_or_default();
+        let key = self.key_for(provider).cloned().unwrap_or_default();
         let chat = &mut self.chats[ix];
         let Reply { updates, cancel } = self.agent.send(
             &chat.session,
@@ -464,8 +470,8 @@ impl ChatApp {
         // Chat's own provider and model win; an empty CLI model omits `--model`.
         let mut effective = self.settings.clone();
         effective.provider = Some(chat.provider);
-        set_default_model(&mut effective, chat.provider, chat.model(&self.settings));
-        let model = chat.model(&self.settings);
+        let model = self.sending_model(chat);
+        set_default_model(&mut effective, chat.provider, model.clone());
         let session = ChatSession {
             ephemeral: false,
             delta_from: chat.handoff_seen.as_ref().map(|h| h.seen),

@@ -1,6 +1,7 @@
 use crate::app::chat_with;
 
 use super::*;
+use aether_core::Provider;
 
 #[test]
 fn branch_switch_requires_confirmation_for_the_initiating_chat() {

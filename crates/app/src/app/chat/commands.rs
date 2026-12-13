@@ -65,7 +65,8 @@ impl ChatApp {
     pub(crate) fn show_help(&mut self, cx: &mut Context<Self>) {
         let chat = &self.chats[self.active];
         let help = if !chat.is_agent() {
-            "Available Slash Commands (OpenRouter):\n\
+            format!(
+                "Available Slash Commands ({}):\n\
              • /new — Start a new chat\n\
              • /clear — Clear chat history\n\
              • /search — Toggle web search\n\
@@ -74,12 +75,13 @@ impl ChatApp {
              • /reasoning <off|low|medium|high> — Set reasoning effort\n\
              • /theme <system|light|dark> — Change appearance\n\
              • /settings — Open settings\n\
-             • /usage, /cost — Show token and cost usage for OpenRouter\n\
+             • /usage, /cost — Show token and cost usage\n\
              • /usage dashboard — Open full analytics dashboard\n\
              • /help — Show available commands\n\n\
              Triggers:\n\
-             • / — Slash commands"
-                .to_string()
+             • / — Slash commands",
+                chat.provider.label()
+            )
         } else {
             let cli: Vec<String> = self
                 .probes

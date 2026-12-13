@@ -413,13 +413,13 @@ impl Chat {
         self.id.max(self.turn_at).max(reply.unwrap_or(0))
     }
 
-    /// Folder a CLI chat runs in; `None` for OpenRouter chats.
+    /// Folder a CLI chat runs in; `None` for API chats.
     pub(crate) fn folder(&self, workspace_root: &str) -> Option<PathBuf> {
-        (self.provider != Provider::OpenRouter).then(|| chat_cwd(self, workspace_root))
+        (!self.provider.is_api()).then(|| chat_cwd(self, workspace_root))
     }
 
     pub(crate) fn is_agent(&self) -> bool {
-        self.provider != Provider::OpenRouter
+        !self.provider.is_api()
     }
 
     /// Project name of a CLI chat, so search finds chats by project.
@@ -548,6 +548,10 @@ pub(crate) struct ChatApp {
     pub(crate) settings: Settings,
     api_key: Option<String>,
     pub(crate) key_status: SharedString,
+    deepseek_key: Option<String>,
+    pub(crate) deepseek_key_status: SharedString,
+    pub(crate) deepseek_key_input: Entity<InputState>,
+    pub(crate) local_url_input: Entity<InputState>,
     pub(crate) page: Page,
     pub(crate) instructions: Entity<TextareaState>,
     pub(crate) key_input: Entity<InputState>,

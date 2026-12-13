@@ -85,9 +85,9 @@ fn service_only_opencode_is_ready_not_missing() {
 }
 
 #[test]
-fn openrouter_health_counts_models() {
-    assert_eq!(openrouter_health(true, 42), Health::Ready("Key set · 42 models".into()));
-    assert_eq!(openrouter_health(false, 0), Health::Degraded("Add an API key in Settings".into()));
+fn api_health_counts_models() {
+    assert_eq!(api_health(true, 42), Health::Ready("Key set · 42 models".into()));
+    assert_eq!(api_health(false, 0), Health::Degraded("Add an API key in Settings".into()));
 }
 
 #[test]
@@ -96,4 +96,18 @@ fn starters_follow_the_chats_folder() {
     assert_eq!(starters(false, true), GENERAL_STARTERS);
     assert_eq!(starters(true, true), FOLDER_STARTERS);
     assert_eq!(starters(true, false), CODE_STARTERS);
+}
+
+#[test]
+fn local_health_follows_the_server() {
+    assert_eq!(local_health(None), Health::Checking);
+    let down = ProviderProbe::default();
+    assert_eq!(local_health(Some(&down)), Health::Degraded("Start Ollama or LM Studio".into()));
+    let up = ProviderProbe {
+        installed: true,
+        models: aether_driver::catalog::parse_local_models(r#"{"data":[{"id":"a"},{"id":"b"}]}"#),
+        ..Default::default()
+    };
+    assert_eq!(local_health(Some(&up)), Health::Ready("2 models".into()));
+    assert_eq!(version_text(Provider::Local, None), "built-in");
 }
