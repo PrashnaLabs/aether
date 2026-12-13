@@ -299,6 +299,10 @@ impl ChatApp {
     /// Fetches each account's quota, signed in under its own folder; the status bar card
     /// shows the account new runs use. Without accounts, agy's own login.
     pub(in crate::app) fn refresh_agy_usage(&mut self, cx: &mut Context<Self>) {
+        // an app started without background services (tests) runs no agy
+        if !self.workspace.persistence_enabled {
+            return;
+        }
         let binary = self.settings.antigravity_binary.clone();
         let mut accounts: Vec<(Option<String>, Option<PathBuf>)> = self
             .settings

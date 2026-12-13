@@ -1011,3 +1011,31 @@ fn api_keys_list_in_order_with_state_usage_and_reorder(cx: &mut gpui_kit::TestAp
         assert_eq!(app.settings.api_keys[0].name, "Work");
     });
 }
+
+#[gpui_kit::test]
+fn antigravity_lists_its_accounts_in_failover_order(cx: &mut gpui_kit::TestAppContext) {
+    let settings: Settings = serde_json::from_str(
+        r#"{"accounts":[
+            {"provider":"antigravity","name":"a@x.com","dir":"/w/a@x.com"},
+            {"provider":"claude","name":"work","dir":"/w/claude"},
+            {"provider":"antigravity","name":"b@x.com","dir":"/w/b@x.com"}],
+          "default_accounts":{"antigravity":"b@x.com"}}"#,
+    )
+    .unwrap();
+    let window = settings_window_with(settings, cx);
+    let app = window.root(cx).unwrap();
+    let mut visual = gpui_kit::VisualTestContext::from_window(*window, cx);
+    visual.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.settings_search_input.update(cx, |input, cx| input.set_value("google", window, cx));
+        });
+        let _ = window.draw(cx);
+    });
+    assert!(visual.debug_bounds("agy-accounts").is_some());
+    let (a, b) = (visual.debug_bounds("agy-account-0"), visual.debug_bounds("agy-account-1"));
+    assert!(a.unwrap().origin.y < b.unwrap().origin.y, "listed in the order they take over");
+    assert!(visual.debug_bounds("agy-account-2").is_none(), "claude's account isn't listed");
+    app.read_with(&visual, |app, _| {
+        assert_eq!(app.agy_accounts(), ["a@x.com", "b@x.com"]);
+    });
+}
