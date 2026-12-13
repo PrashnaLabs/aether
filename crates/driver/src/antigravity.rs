@@ -15,7 +15,7 @@ use aether_core::{
     find_binary, home_dir, repaired_path, without_attached_files,
 };
 
-use super::agy_accounts::{activate, out_of_quota, token_email};
+use super::agy_accounts::{activate, forget_keychain_login, out_of_quota, token_email};
 use super::lines::{MAX_LINE, capped_lines, oversized};
 use super::record::{self, Recorder};
 use super::spawn::{StderrTail, command, log_unknown, spawn_logged};
@@ -671,7 +671,10 @@ fn sign_in(opts: &DriverStartOptions) -> Option<String> {
     let (_, dir) = opts.env.iter().find(|(k, _)| k == AGY_HOME_ENV)?;
     let home = home_dir();
     match activate(&home, Path::new(dir)) {
-        Ok(email) => Some(email),
+        Ok(email) => {
+            forget_keychain_login();
+            Some(email)
+        }
         Err(e) => {
             eprintln!("aether: couldn't switch the agy account to {dir}: {e}");
             token_email(&home)

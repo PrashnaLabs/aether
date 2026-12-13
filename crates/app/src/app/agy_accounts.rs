@@ -241,6 +241,16 @@ impl ChatApp {
         };
         let _ = std::fs::remove_dir_all(pending);
         if let Some(email) = email {
+            // Google picks the browser's signed-in account unless told otherwise
+            if self.agy_accounts().contains(&email) {
+                self.agy_problem(
+                    format!(
+                        "Google signed in {email}, which is already listed. To add another \
+                         account, choose \"Use another account\" on Google's sign-in page."
+                    ),
+                    cx,
+                );
+            }
             self.key_failures.remove(&(AGY, email.clone()));
             self.list_agy_account(root, email, cx);
             self.refresh_agy_usage(cx);

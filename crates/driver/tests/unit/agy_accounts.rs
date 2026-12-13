@@ -90,3 +90,29 @@ fn the_sign_in_link_is_picked_from_logins_output() {
     );
     assert_eq!(login_url("Waiting for sign-in to complete..."), None);
 }
+
+#[test]
+fn a_fresh_sign_in_is_read_from_agys_newer_login_file() {
+    let (fresh, root) = (scratch("fresh"), scratch("fresh-root"));
+    let unified = fresh.join(".gemini/antigravity-cli").join(LOGIN_FILES[1]);
+    write_private(&unified, login("b@x.com", "b1").as_bytes()).unwrap();
+    assert_eq!(token_email(&fresh).as_deref(), Some("b@x.com"));
+    assert_eq!(save_current(&fresh, &root).unwrap().as_deref(), Some("b@x.com"));
+    assert_eq!(read(&root.join("b@x.com")), login("b@x.com", "b1"));
+    // agy reads the older name first
+    put(&fresh, &login("a@x.com", "a1"));
+    assert_eq!(token_email(&fresh).as_deref(), Some("a@x.com"));
+}
+
+#[test]
+fn switching_overwrites_every_login_file_agy_may_read() {
+    let (home, root) = (scratch("both-home"), scratch("both-root"));
+    put(&home, &login("a@x.com", "a1"));
+    let unified = home.join(".gemini/antigravity-cli").join(LOGIN_FILES[1]);
+    write_private(&unified, login("a@x.com", "a1").as_bytes()).unwrap();
+    let only_unified = root.join("b@x.com/.gemini/antigravity-cli").join(LOGIN_FILES[1]);
+    write_private(&only_unified, login("b@x.com", "b1").as_bytes()).unwrap();
+    activate(&home, &root.join("b@x.com")).unwrap();
+    assert_eq!(read(&home), login("b@x.com", "b1"));
+    assert_eq!(fs::read_to_string(&unified).unwrap(), login("b@x.com", "b1"));
+}
