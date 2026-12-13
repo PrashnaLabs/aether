@@ -455,31 +455,13 @@ static CLAUDE_KEYCHAIN: std::sync::Mutex<Option<Option<(String, Option<String>)>
 fn read_claude_keychain() -> Option<(String, Option<String>)> {
     let user = std::env::var("USER").unwrap_or_default();
     for acct in [user.as_str(), "claude", ""] {
-        if let Some(pwd) = claude_keychain_secret(acct)
+        if let Some(pwd) = crate::keychain::get("Claude Code-credentials", acct)
             && let (Some(tok), sub) = extract_claude_token_and_sub(&pwd)
         {
             return Some((tok, sub));
         }
     }
     None
-}
-
-/// Claude Code's keychain item for `acct`. On macOS it's read through Apple's `security`
-/// tool, which Claude Code stores the item with and its access list trusts: asking as
-/// Aether would prompt again after every rebuild, since each build is a new app to macOS.
-fn claude_keychain_secret(acct: &str) -> Option<String> {
-    #[cfg(target_os = "macos")]
-    {
-        let mut cmd = std::process::Command::new("/usr/bin/security");
-        cmd.args(["find-generic-password", "-s", "Claude Code-credentials", "-w"]);
-        if !acct.is_empty() {
-            cmd.args(["-a", acct]);
-        }
-        let out = cmd.stdin(std::process::Stdio::null()).output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
-    }
-    #[cfg(not(target_os = "macos"))]
-    keyring::Entry::new("Claude Code-credentials", acct).and_then(|e| e.get_password()).ok()
 }
 
 /// Drops the cached keychain credentials, e.g. after the token stopped working.

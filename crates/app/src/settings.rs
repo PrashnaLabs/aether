@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::{env, fs};
 
+use aether_agent::keychain;
 use aether_core::{ApiKey, Provider, Settings, create_private_dir};
 
 const SERVICE: &str = "aether";
@@ -102,7 +103,7 @@ pub fn key_names(provider: Provider) -> (&'static str, &'static str) {
 }
 
 fn read_key(account: &str) -> Option<String> {
-    let key = keyring::Entry::new(SERVICE, account).and_then(|entry| entry.get_password()).ok()?;
+    let key = keychain::get(SERVICE, account)?;
     Some(key.trim().to_string()).filter(|key| !key.is_empty())
 }
 
@@ -145,15 +146,12 @@ pub fn new_account(provider: Provider, taken: &[ApiKey], now_ms: i64) -> String 
         .unwrap_or_default()
 }
 
-pub fn store_key(account: &str, key: &str) -> keyring::Result<()> {
-    keyring::Entry::new(SERVICE, account)?.set_password(key)
+pub fn store_key(account: &str, key: &str) -> std::io::Result<()> {
+    keychain::set(SERVICE, account, key)
 }
 
-pub fn delete_key(account: &str) -> keyring::Result<()> {
-    match keyring::Entry::new(SERVICE, account)?.delete_credential() {
-        Err(keyring::Error::NoEntry) => Ok(()),
-        done => done,
-    }
+pub fn delete_key(account: &str) -> std::io::Result<()> {
+    keychain::delete(SERVICE, account)
 }
 
 #[cfg(test)]
