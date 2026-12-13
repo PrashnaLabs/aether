@@ -7,7 +7,7 @@ use aether_core::MutexExt;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
 
-use crate::audio::to_speech_rate;
+use crate::audio::{SAMPLE_RATE, to_speech_rate};
 use crate::transcribe::VoiceError;
 
 const MAX_SECONDS: usize = 600;
@@ -16,13 +16,45 @@ fn fatal(kind: ErrorKind) -> bool {
     !matches!(kind, ErrorKind::Xrun | ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied)
 }
 
-pub struct Recording {
-    samples: Arc<Mutex<Vec<f32>>>,
+pub(crate) struct Recording {
+    tap: Tap,
     failure: Arc<Mutex<Option<String>>>,
-    channels: u16,
-    rate: u32,
     stop: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,
+}
+
+/// The recorded audio, read while the mic keeps recording.
+#[derive(Clone)]
+pub(crate) struct Tap {
+    samples: Arc<Mutex<Vec<f32>>>,
+    channels: u16,
+    rate: u32,
+}
+
+impl Tap {
+    /// Audio recorded since the last call, as speech-rate mono. Takes whole resampling
+    /// blocks only, so pieces line up exactly with converting the recording in one go.
+    pub(crate) fn drain(&self) -> Vec<f32> {
+        let rate = self.rate.max(1);
+        let block = (rate / gcd(rate, SAMPLE_RATE)) as usize * self.channels.max(1) as usize;
+        let raw: Vec<f32> = {
+            let mut buf = self.samples.guard();
+            let whole = buf.len() / block * block;
+            buf.drain(..whole).collect()
+        };
+        to_speech_rate(&raw, self.channels, rate)
+    }
+}
+
+#[cfg(test)]
+impl Tap {
+    pub(crate) fn for_test(samples: Arc<Mutex<Vec<f32>>>) -> Self {
+        Self { samples, channels: 1, rate: SAMPLE_RATE }
+    }
+}
+
+fn gcd(a: u32, b: u32) -> u32 {
+    if b == 0 { a } else { gcd(b, a % b) }
 }
 
 fn build<T>(
@@ -72,7 +104,7 @@ fn open(
 }
 
 impl Recording {
-    pub fn start() -> Result<Self, VoiceError> {
+    pub(crate) fn start() -> Result<Self, VoiceError> {
         let samples = Arc::new(Mutex::new(Vec::new()));
         let failure = Arc::new(Mutex::new(None));
         let (opened_tx, opened_rx) = mpsc::channel();
@@ -101,17 +133,16 @@ impl Recording {
             }
             Err(_) => return Err(VoiceError::Capture("recording thread failed".into())),
         };
-        Ok(Self { samples, failure, channels, rate, stop: Some(stop), thread: Some(thread) })
+        let tap = Tap { samples, channels, rate };
+        Ok(Self { tap, failure, stop: Some(stop), thread: Some(thread) })
     }
 
-    pub fn failure(&self) -> Option<String> {
+    pub(crate) fn tap(&self) -> Tap {
+        self.tap.clone()
+    }
+
+    pub(crate) fn failure(&self) -> Option<String> {
         self.failure.guard().clone()
-    }
-
-    pub fn finish(mut self) -> Vec<f32> {
-        self.halt();
-        let raw = std::mem::take(&mut *self.samples.guard());
-        to_speech_rate(&raw, self.channels, self.rate)
     }
 
     fn halt(&mut self) {

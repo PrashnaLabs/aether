@@ -1,6 +1,8 @@
 use std::{fmt, path::Path, sync::Once};
 
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+use whisper_rs::{
+    FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState,
+};
 
 #[derive(Debug)]
 pub enum VoiceError {
@@ -25,7 +27,7 @@ impl fmt::Display for VoiceError {
 
 impl std::error::Error for VoiceError {}
 
-pub fn clean_transcript<'a>(segments: impl IntoIterator<Item = &'a str>) -> String {
+pub(crate) fn clean_transcript<'a>(segments: impl IntoIterator<Item = &'a str>) -> String {
     let kept: Vec<&str> = segments
         .into_iter()
         .map(str::trim)
@@ -38,7 +40,7 @@ pub fn clean_transcript<'a>(segments: impl IntoIterator<Item = &'a str>) -> Stri
     kept.join(" ")
 }
 
-pub fn transcribe(model: &Path, samples: &[f32]) -> Result<String, VoiceError> {
+pub(crate) fn load(model: &Path) -> Result<WhisperState, VoiceError> {
     if crate::model::model_path().is_some_and(|p| p == model) && !crate::model::verify_model(model)
     {
         return Err(VoiceError::Model(
@@ -47,12 +49,30 @@ pub fn transcribe(model: &Path, samples: &[f32]) -> Result<String, VoiceError> {
     }
     static HOOKS: Once = Once::new();
     HOOKS.call_once(whisper_rs::install_logging_hooks);
-    // ponytail: model loaded per call so memory is held only during use; cache if load time shows
-    let ctx = WhisperContext::new_with_params(model, WhisperContextParameters::default())
+    let mut params = WhisperContextParameters::default();
+    params.flash_attn(true);
+    let ctx = WhisperContext::new_with_params(model, params)
         .map_err(|e| VoiceError::Model(e.to_string()))?;
-    let mut state = ctx.create_state().map_err(|e| VoiceError::Transcribe(e.to_string()))?;
-    let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    ctx.create_state().map_err(|e| VoiceError::Transcribe(e.to_string()))
+}
+
+/// `careful` decodes with beam search, for text that is kept; live previews go greedy.
+pub(crate) fn transcribe(
+    state: &mut WhisperState,
+    samples: &[f32],
+    prompt: &str,
+    careful: bool,
+) -> Result<String, VoiceError> {
+    let strategy = if careful {
+        SamplingStrategy::BeamSearch { beam_size: 5, patience: -1. }
+    } else {
+        SamplingStrategy::Greedy { best_of: 1 }
+    };
+    let mut params = FullParams::new(strategy);
     params.set_language(Some("en"));
+    // each pass gets its context from the prompt, not from the previous pass on this state
+    params.set_no_context(true);
+    params.set_initial_prompt(&prompt.replace('\0', ""));
     params.set_print_special(false);
     params.set_print_progress(false);
     params.set_print_realtime(false);

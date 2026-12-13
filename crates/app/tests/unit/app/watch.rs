@@ -1,7 +1,7 @@
 use super::view::{clamp_peek, drag_peek, fab_edges};
 use super::*;
 use crate::app::chat_with;
-use crate::app::composer::voice::VoiceState;
+use crate::app::composer::voice::{LiveInsert, VoiceState};
 use crate::side_panel::SideTab;
 use aether_agent::Agent;
 use aether_core::{Provider, Settings, TileLayout, WatchCorner};
@@ -733,7 +733,7 @@ fn a_finished_dictation_delivers_or_notes_and_goes_idle(cx: &mut TestAppContext)
         window
             .update(cx, |app, window, cx| {
                 app.voice = VoiceState::Transcribing { chat };
-                app.settle_transcript(chat, gpui_kit::Task::ready(outcome), window, cx);
+                app.settle_transcript(chat, gpui_kit::Task::ready(outcome), None, window, cx);
             })
             .unwrap();
         cx.run_until_parked();
@@ -775,7 +775,7 @@ fn a_closed_window_cannot_strand_a_transcript(cx: &mut TestAppContext) {
         .update(cx, |app, window, cx| {
             app.voice = VoiceState::Transcribing { chat: 2 };
             let work = cx.background_spawn(async move { done.await.unwrap() });
-            app.settle_transcript(2, work, window, cx);
+            app.settle_transcript(2, work, None, window, cx);
             window.remove_window();
         })
         .unwrap();
@@ -1771,4 +1771,119 @@ fn turning_watch_off_removes_it_all_and_keeps_the_list(cx: &mut TestAppContext) 
     visual.read(|cx| assert_eq!(drawer.read(cx).watched, Some(false)));
     visual.dispatch_action(crate::actions::ToggleWatchList);
     visual.read(|cx| assert!(app.read(cx).watch_open, "the shortcut works again"));
+}
+
+#[gpui_kit::test]
+fn spoken_words_fill_the_composer_and_the_final_text_replaces_them(cx: &mut TestAppContext) {
+    let window = app_with_two_chats(cx);
+    window
+        .update(cx, |app, window, cx| {
+            let value = |app: &ChatApp, cx: &mut Context<ChatApp>| {
+                app.composer.read(cx).value().to_string()
+            };
+            app.composer.update(cx, |c, cx| {
+                c.set_value("fix please", window, cx);
+                c.set_selected_range(3..3, cx);
+            });
+            let mut live = LiveInsert::new(app.composer.clone());
+            assert!(!live.land("unused", window, cx), "nothing shown yet: the caller inserts");
+
+            assert!(live.show("the", window, cx));
+            assert_eq!(value(app, cx), "fix the please");
+            assert!(live.show("the login bug", window, cx));
+            assert_eq!(value(app, cx), "fix the login bug please");
+            assert_eq!(app.composer.read(cx).selected_range(), 17..17, "caret after the words");
+
+            assert!(live.land("the login bug now", window, cx));
+            assert_eq!(value(app, cx), "fix the login bug now please");
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(cx, |app, _, _| {
+            assert_eq!(app.chats[app.active].draft, "fix the login bug now please")
+        })
+        .unwrap();
+}
+
+#[gpui_kit::test]
+fn typing_during_dictation_is_kept_and_ends_the_live_words(cx: &mut TestAppContext) {
+    let window = app_with_two_chats(cx);
+    window
+        .update(cx, |app, window, cx| {
+            let mut live = LiveInsert::new(app.composer.clone());
+            assert!(live.show("hello", window, cx));
+            app.composer.update(cx, |c, cx| c.insert(" there", window, cx));
+            assert!(!live.show("hello world", window, cx), "the user edited the box");
+            assert!(live.land("hello world", window, cx));
+            assert_eq!(app.composer.read(cx).value(), "hello world there", "typing after stays");
+
+            app.composer.update(cx, |c, cx| c.set_value("rewritten", window, cx));
+            assert!(live.land("hello world again", window, cx));
+            assert_eq!(app.composer.read(cx).value(), "rewritten", "the user's rewrite wins");
+        })
+        .unwrap();
+}
+
+#[gpui_kit::test]
+fn cancelling_takes_the_live_words_back_out(cx: &mut TestAppContext) {
+    let window = app_with_two_chats(cx);
+    window
+        .update(cx, |app, window, cx| {
+            app.composer.update(cx, |c, cx| {
+                c.set_value("fix it", window, cx);
+                c.set_selected_range(6..6, cx);
+            });
+            let mut live = LiveInsert::new(app.composer.clone());
+            assert!(live.show("now", window, cx));
+            assert_eq!(app.composer.read(cx).value(), "fix it now");
+            live.land("", window, cx);
+            assert_eq!(app.composer.read(cx).value(), "fix it");
+        })
+        .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_finished_dictation_replaces_its_live_words(cx: &mut TestAppContext) {
+    let window = app_with_two_chats(cx);
+    window
+        .update(cx, |app, window, cx| {
+            let chat = app.chats[app.active].id;
+            let mut live = LiveInsert::new(app.composer.clone());
+            assert!(live.show("fix the bog", window, cx));
+            app.voice = VoiceState::Transcribing { chat };
+            let done = gpui_kit::Task::ready(Ok("fix the bug".to_string()));
+            app.settle_transcript(chat, done, Some(live), window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(cx, |app, _, cx| {
+            assert_eq!(app.composer.read(cx).value(), "fix the bug", "replaced, not appended");
+            assert!(matches!(app.voice, VoiceState::Idle));
+        })
+        .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_closed_window_does_not_repeat_live_words_in_the_draft(cx: &mut TestAppContext) {
+    let window = app_with_two_chats(cx);
+    let app = window.root(cx).unwrap();
+    let (finished, done) = futures::channel::oneshot::channel::<Result<String, String>>();
+    window
+        .update(cx, |app, window, cx| {
+            let chat = app.chats[app.active].id;
+            let mut live = LiveInsert::new(app.composer.clone());
+            assert!(live.show("hello", window, cx));
+            app.voice = VoiceState::Transcribing { chat };
+            let work = cx.background_spawn(async move { done.await.unwrap() });
+            app.settle_transcript(chat, work, Some(live), window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window.update(cx, |_, window, _| window.remove_window()).unwrap();
+    cx.run_until_parked();
+    finished.send(Ok("hello".into())).unwrap();
+    cx.run_until_parked();
+    app.read_with(cx, |app, _| assert_eq!(app.chats[app.active].draft, "hello"));
 }

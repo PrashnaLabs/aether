@@ -11,7 +11,7 @@ fn transcripts_drop_whisper_silence_markers() {
 fn a_bad_model_file_is_an_error_not_a_crash() {
     let file = std::env::temp_dir().join("aether-voice-bad-model.bin");
     std::fs::write(&file, b"not a model").unwrap();
-    assert!(transcribe(&file, &[0.1; 16_000]).is_err());
+    assert!(load(&file).is_err());
     std::fs::remove_file(file).unwrap();
 }
 
@@ -43,7 +43,8 @@ fn real_speech_becomes_text() {
     let samples: Vec<f32> =
         hound::WavReader::open(&wav).unwrap().samples::<f32>().map(Result::unwrap).collect();
     let model = std::env::var("AETHER_VOICE_MODEL").expect("set AETHER_VOICE_MODEL");
-    let text = transcribe(Path::new(&model), &samples).unwrap();
+    let mut whisper = load(Path::new(&model)).unwrap();
+    let text = transcribe(&mut whisper, &samples, "", true).unwrap();
     std::fs::remove_dir_all(dir).unwrap();
     let text = text.to_lowercase();
     assert!(text.contains("fix"), "heard: {text}");
