@@ -507,6 +507,15 @@ pub struct Handoff {
     pub to_model: String,
 }
 
+/// Git tree ids of a chat's work tree when a turn started and when it ended;
+/// `after` is empty until the turn's end snapshot lands.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checkpoint {
+    pub before: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub after: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SentWith {
     pub model: String,
@@ -563,6 +572,9 @@ pub struct Message {
     /// Fatal error that ended the run; first line is the message, the rest details.
     #[serde(default)]
     pub error: Option<String>,
+    /// Work-tree snapshots around this reply's turn, for undoing it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint: Option<Checkpoint>,
     /// Loaded from disk: when its run started is unknown.
     #[serde(skip)]
     pub restored: bool,
@@ -602,6 +614,7 @@ impl Message {
             cost_micros: 0,
             served_model: None,
             error: None,
+            checkpoint: None,
             restored: false,
             started: Instant::now(),
             thinking_since: None,
@@ -633,6 +646,7 @@ impl Message {
             cost_micros: 0,
             served_model: None,
             error: None,
+            checkpoint: None,
             restored: false,
             started: Instant::now(),
             thinking_since: None,

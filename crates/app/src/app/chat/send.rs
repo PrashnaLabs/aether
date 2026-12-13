@@ -448,6 +448,7 @@ impl ChatApp {
         chat.cancel = Some(cancel);
         let chat_id = chat.id;
         self.board_on_turn(chat_id, Turn::Started);
+        self.snapshot_turn(ix, reply_ix, false, cx);
         self.list_turn(ix, prev, follow, cx);
         if ix == self.active {
             self.worktree_menu.update(cx, |s, cx| s.dismiss(cx));
@@ -523,6 +524,7 @@ impl ChatApp {
         chat.cancel = Some(reply.cancel);
         let (run, epoch, chat_id) = (chat.run, chat.epoch, chat.id);
         self.board_on_turn(chat_id, Turn::Started);
+        self.snapshot_turn(ix, reply_ix, false, cx);
         self.persist(ix);
         if ix == self.active {
             // the CLI started this turn; only follow it if the reader is at the end
@@ -717,6 +719,7 @@ impl ChatApp {
             if failed {
                 self.refresh_health(ix, now_ms());
             }
+            self.snapshot_turn(ix, reply_ix, true, cx);
             self.persist(ix);
             self.sync_chat_rows(ix, Some(reply_ix), cx);
             let chat = &self.chats[ix];

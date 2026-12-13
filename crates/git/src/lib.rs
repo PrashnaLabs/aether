@@ -1,3 +1,4 @@
+pub mod checkpoint;
 mod hunk;
 mod refs;
 pub mod worktree;

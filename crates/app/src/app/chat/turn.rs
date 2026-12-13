@@ -74,6 +74,7 @@ impl ChatApp {
         let busy = chat.cancel.is_some();
         let (copy_it, retry_it) = (!message.text.trim().is_empty(), last && !busy);
         let (retry, copy, save_note) = (view.clone(), view.clone(), view.clone());
+        let undo = (!busy && self.can_undo(msg)).then(|| view.clone());
         let note_text = message.text.clone();
         let models = self.probes.get(&chat.provider).map_or(&[][..], |probe| &probe.models);
         let facts = foot_facts(message, models, &self.model_prices, self.stopped(msg));
@@ -88,6 +89,11 @@ impl ChatApp {
             .when(copy_it, |footer| {
                 footer.copied(self.copied == Some((self.active, msg))).on_copy(move |_, _, cx| {
                     copy.update(cx, |this, cx| this.copy_message(msg, cx));
+                })
+            })
+            .when_some(undo, |footer, undo| {
+                footer.on_undo(move |_, window, cx| {
+                    undo.update(cx, |this, cx| this.confirm_undo_turn(msg, window, cx));
                 })
             })
             .when(retry_it, |footer| {
