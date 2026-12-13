@@ -39,6 +39,10 @@ the agent CLIs you already have installed and signed in to.
   see [docs/organization.md](docs/organization.md).
 - **Git and worktrees.** Review changes, switch branches, and give each chat
   its own worktree.
+- **Review agent work.** Undo a turn's file changes, run checks after each
+  turn, comment on diff lines, get a second opinion from another agent, and
+  race one task across several agents. See
+  [docs/review-and-checks.md](docs/review-and-checks.md).
 - **Terminals and files.** Split terminals, a file explorer and editor with
   syntax highlighting, quick open, an image viewer, and a browser panel.
 - **Usage at a glance.** Token and cost history across providers.
