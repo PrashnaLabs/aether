@@ -1,5 +1,5 @@
 use aether_agent::Reply;
-use aether_core::{AccessMode, Answer, Provider, Role, Update};
+use aether_core::{AccessMode, Answer, Role, Update};
 use futures::StreamExt;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::ButtonVariants;
@@ -85,6 +85,7 @@ impl ChatApp {
     pub(in crate::app) fn ask_btw(&mut self, ix: usize, question: String, cx: &mut Context<Self>) {
         let chat = &self.chats[ix];
         let id = chat.id;
+        let no_key = chat.provider.is_api() && self.key_for(chat.provider).is_none();
         self.btw_open = true;
         if self.settings.chat_layout != aether_core::ChatLayout::Tabbed {
             self.right_surface = Some(Surface::Btw);
@@ -93,9 +94,9 @@ impl ChatApp {
         thread.turns.push(BtwTurn::new(question.clone()));
         let turn = thread.turns.len() - 1;
         thread.running = true;
-        if chat.provider == Provider::OpenRouter && self.api_key.is_none() {
+        if no_key {
             let thread = self.btw.get_mut(&id).expect("thread just inserted");
-            thread.turns[turn].error = Some("No OpenRouter API key. Add one in Settings.".into());
+            thread.turns[turn].error = Some(super::send::missing_key(chat.provider));
             thread.turns[turn].running = false;
             thread.running = false;
             return cx.notify();
@@ -152,7 +153,7 @@ impl ChatApp {
         session.fork = false;
         session.lead = false;
         session.ephemeral = true;
-        if chat.provider == Provider::OpenRouter
+        if chat.provider.is_api()
             && let Err(e) = self.agent.fork_session(&key, &hist)
         {
             if let Some(thread) = self.btw.get_mut(&id)
@@ -170,10 +171,10 @@ impl ChatApp {
             .and_then(|t| t.turns.get(turn))
             .map(|t| t.question.clone())
             .unwrap_or_default();
-        let api_key = self.api_key.clone().unwrap_or_default();
+        let api_key = self.key_for(chat.provider).cloned().unwrap_or_default();
         let Reply { mut updates, cancel } = self.agent.send(
             &key,
-            if chat.provider == Provider::OpenRouter {
+            if chat.provider.is_api() {
                 side_prompt(&question)
             } else {
                 aether_agent::handoff::with_inline_context(

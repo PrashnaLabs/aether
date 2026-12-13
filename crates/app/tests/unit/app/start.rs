@@ -85,9 +85,9 @@ fn service_only_opencode_is_ready_not_missing() {
 }
 
 #[test]
-fn openrouter_health_counts_models() {
-    assert_eq!(openrouter_health(true, 42), Health::Ready("Key set · 42 models".into()));
-    assert_eq!(openrouter_health(false, 0), Health::Degraded("Add an API key in Settings".into()));
+fn api_health_counts_models() {
+    assert_eq!(api_health(true, 42), Health::Ready("Key set · 42 models".into()));
+    assert_eq!(api_health(false, 0), Health::Degraded("Add an API key in Settings".into()));
 }
 
 #[test]

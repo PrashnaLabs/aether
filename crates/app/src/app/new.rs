@@ -14,7 +14,7 @@ use crate::settings_view::SettingsTab;
 use crate::usage_view::{UsageBreakdown, UsageMetric, UsageViewMode};
 use crate::workspace_popover::WorkspacePopover;
 use aether_agent::{Agent, SideUpdate, Store};
-use aether_core::{Appearance, SkillSource, attachments_dir, create_private_dir};
+use aether_core::{Appearance, Provider, SkillSource, attachments_dir, create_private_dir};
 use aether_ui::{
     AgentSelectorEvent, AgentSelectorState, ChatScrollerState, ChoiceMenuEvent, ChoiceMenuState,
     WorkspaceSelectState, composer_placeholder,
@@ -28,16 +28,22 @@ use gpui_kit::component::{
 };
 use gpui_kit::{Context, Window, prelude::*};
 
-use super::providers::{binary_override, initial_model, key_status};
+use super::providers::{binary_override, deepseek_probe, initial_model, key_status};
 use super::{CLIS, ChatApp, Page, SidebarView, apply_font_size, apply_look};
 
 impl ChatApp {
     pub fn new(agent: Agent, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = settings::load();
         crate::assets::set_active_icon_pack(settings.icon_pack);
-        let key = settings::api_key();
+        let key = settings::api_key(Provider::OpenRouter);
         let store = open_store(&agent);
-        Self::with_state(agent, settings, key, store, true, window, cx)
+        let mut app = Self::with_state(agent, settings, key, store, true, window, cx);
+        let deepseek = settings::api_key(Provider::DeepSeek);
+        app.deepseek_key_status = key_status(Provider::DeepSeek, deepseek.as_ref().map(|k| k.1));
+        if let Some((key, _)) = deepseek {
+            app.set_deepseek_key(key, window, cx);
+        }
+        app
     }
 
     pub(crate) fn with_state(
@@ -72,6 +78,8 @@ impl ChatApp {
                 "sk-or-v1-…"
             })
         });
+        let deepseek_key_input =
+            cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("sk-…"));
         let rename_input = cx.new(|cx| InputState::new(window, cx).placeholder("Chat name"));
         let sidebar_search = cx.new(|cx| InputState::new(window, cx).placeholder("Search chats"));
         let btw_input = cx.new(|cx| {
@@ -268,7 +276,12 @@ impl ChatApp {
             }),
             cx.subscribe_in(&key_input, window, |this, _, ev: &InputEvent, window, cx| {
                 if let InputEvent::PressEnter { .. } = ev {
-                    this.save_key(window, cx);
+                    this.save_key(Provider::OpenRouter, window, cx);
+                }
+            }),
+            cx.subscribe_in(&deepseek_key_input, window, |this, _, ev: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter { .. } = ev {
+                    this.save_key(Provider::DeepSeek, window, cx);
                 }
             }),
             cx.subscribe_in(
@@ -509,7 +522,8 @@ impl ChatApp {
             aether_driver::opencode::kill_lead_servers();
             async {}
         }));
-        let key_status = key_status(key.as_ref().map(|(_, source)| *source));
+        let deepseek_key_status = key_status(Provider::DeepSeek, None);
+        let key_status = key_status(Provider::OpenRouter, key.as_ref().map(|(_, source)| *source));
         let mut app = Self {
             image_viewers: HashMap::new(),
             chat_id_highwater: 0,
@@ -569,6 +583,9 @@ impl ChatApp {
             settings,
             api_key: key.map(|(key, _)| key),
             key_status,
+            deepseek_key: None,
+            deepseek_key_status,
+            deepseek_key_input,
             page: Page::Chat,
             instructions,
             key_input,
@@ -583,7 +600,7 @@ impl ChatApp {
             pending_worktree_dialog: false,
             pending_worktree_dialog_base: None,
             models: Vec::new(),
-            probes: HashMap::new(),
+            probes: HashMap::from([(Provider::DeepSeek, deepseek_probe(false))]),
             probe_runs: HashMap::new(),
             branches: HashMap::new(),
             missing_folders: HashSet::new(),

@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use crate::settings_view::SettingsTab;
-use aether_core::Provider;
 use aether_git::{Bases, Listed};
 use aether_ui::WorkspaceSelection;
 use gpui_kit::{App, Context, SharedString, Window};
@@ -128,7 +127,7 @@ impl ChatApp {
             Some(WorktreeJob::Checking) => Some("Checking the worktree…"),
             Some(WorktreeJob::Removing) => Some("Removing the worktree…"),
             Some(WorktreeJob::Switching) => Some("Switching branches…"),
-            None if chat.provider == Provider::OpenRouter => None,
+            None if chat.provider.is_api() => None,
             None => worktree_send_block(chat.worktree_removed(), self.worktree_missing(ix)),
         }
     }
@@ -219,7 +218,7 @@ impl ChatApp {
         let mut repos: Vec<PathBuf> = self
             .chats
             .iter()
-            .filter(|c| c.provider != Provider::OpenRouter)
+            .filter(|c| !c.provider.is_api())
             .map(|c| project_dir(c, root))
             .collect();
         repos.sort();
@@ -231,7 +230,7 @@ impl ChatApp {
                 this.listing_worktrees = false;
                 this.worktrees = Some(found);
                 let active = &this.chats[this.active];
-                if active.provider != Provider::OpenRouter
+                if !active.provider.is_api()
                     && !repos.contains(&project_dir(active, &this.settings.workspace_root))
                 {
                     this.load_worktrees(cx);

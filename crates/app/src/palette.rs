@@ -432,8 +432,7 @@ impl ChatApp {
                 Some(PaletteCommand::RemoveWorktree),
             ));
         }
-        let draft =
-            active.messages.is_empty() && active.provider != aether_core::Provider::OpenRouter;
+        let draft = active.messages.is_empty() && !active.provider.is_api();
         if let Some(bases) = self.active_bases().filter(|b| draft && !b.branches.is_empty()) {
             chat.push(match (&active.new_worktree, &active.new_worktree_existing) {
                 (None, None) => {

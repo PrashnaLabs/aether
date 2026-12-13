@@ -18,7 +18,7 @@ aether-git = { path = "crates/git" }
 aether-terminal = { path = "crates/terminal" }
 aether-ui = { path = "crates/ui" }
 aether-voice = { path = "crates/voice" }
-adk-rust = { version = "2.3.0", default-features = false, features = ["agents", "runner", "sessions", "openrouter", "tools", "skills"] }
+adk-rust = { version = "2.3.0", default-features = false, features = ["agents", "runner", "sessions", "openrouter", "deepseek", "tools", "skills"] }
 alacritty_terminal = { version = "0.26", default-features = false }
 base64 = "0.22"
 cpal = "0.18"

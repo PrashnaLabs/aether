@@ -1,6 +1,6 @@
 # Glossary
 
-- **Provider**: an external coding CLI aether can drive (`claude`, `codex`, `pi`, `opencode`, `antigravity`), plus the OpenRouter API path.
+- **Provider**: an external coding CLI aether can drive (`claude`, `codex`, `pi`, `opencode`, `antigravity`), plus the OpenRouter and DeepSeek API paths, which run in aether's own agent loop.
 - **Driver**: in-process code in `crates/driver/` that spawns one provider CLI and translates its stream into `Update`.
 - **Wrapper**: the driver layer as a whole; spawning + translating, no daemon.
 - **Update**: `aether-core::Update`, the single stream the UI reads.

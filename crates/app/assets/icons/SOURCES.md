@@ -2,6 +2,7 @@
 - provider-claude.svg: Simple Icons `claude` (v16.35.0), https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/claude.svg. CC0-1.0 file license; the Claude mark is an Anthropic trademark. Changes: dropped role/title, added fill="currentColor".
 - provider-openrouter.svg: Simple Icons `openrouter`, https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/openrouter.svg. CC0-1.0; OpenRouter trademark. Same changes.
 - provider-opencode.svg: Simple Icons `opencode`, https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/opencode.svg. CC0-1.0; OpenCode trademark. Same changes.
+- provider-deepseek.svg: Simple Icons `deepseek` (v16.40.0), https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/deepseek.svg. CC0-1.0; DeepSeek trademark. Same changes.
 - provider-pi.svg: original hand-drawn pi glyph, no source. No SVG logos shipped in the Pi npm package. Original work, free to use.
 No scripts, event attributes, foreignObject, or hrefs in any file.
 - ../icon-packs/iconoir: Iconoir 7.12.1 (`icons/regular`), MIT. Vendored by scripts/vendor-icon-packs.py, renamed to Lucide names via scripts/icon-packs.json.

@@ -334,11 +334,15 @@ impl Reasoning {
     }
 }
 
+/// What a DeepSeek chat sends when none was picked; the API's own name for V4 Flash.
+pub const DEEPSEEK_DEFAULT_MODEL: &str = "deepseek-flash";
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
     #[default]
     OpenRouter,
+    DeepSeek,
     Claude,
     Codex,
     Pi,
@@ -348,13 +352,26 @@ pub enum Provider {
 }
 
 impl Provider {
-    pub const ALL: [Self; 6] =
-        [Self::OpenRouter, Self::Claude, Self::Codex, Self::Pi, Self::OpenCode, Self::Antigravity];
+    pub const ALL: [Self; 7] = [
+        Self::OpenRouter,
+        Self::DeepSeek,
+        Self::Claude,
+        Self::Codex,
+        Self::Pi,
+        Self::OpenCode,
+        Self::Antigravity,
+    ];
+
+    /// Runs in aether's own agent loop against a model API, not through a CLI.
+    pub fn is_api(self) -> bool {
+        matches!(self, Self::OpenRouter | Self::DeepSeek)
+    }
 
     /// Saved name, also the `Settings.provider_models` key.
     pub fn key(self) -> &'static str {
         match self {
             Self::OpenRouter => "openrouter",
+            Self::DeepSeek => "deepseek",
             Self::Claude => "claude",
             Self::Codex => "codex",
             Self::Pi => "pi",
@@ -366,6 +383,7 @@ impl Provider {
     pub fn label(self) -> &'static str {
         match self {
             Self::OpenRouter => "OpenRouter",
+            Self::DeepSeek => "DeepSeek",
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
             Self::Pi => "Pi",
@@ -377,6 +395,7 @@ impl Provider {
     pub fn short_label(self) -> Option<&'static str> {
         match self {
             Self::OpenRouter => None,
+            Self::DeepSeek => Some("DeepSeek"),
             Self::Claude => Some("Claude"),
             Self::Codex => Some("Codex"),
             Self::OpenCode => Some("OpenCode"),
@@ -423,7 +442,7 @@ impl AccessMode {
     /// Modes `provider` can enforce, safest first; the first is a new chat's default.
     pub fn for_provider(provider: Provider) -> &'static [Self] {
         match provider {
-            Provider::OpenRouter => &[],
+            Provider::OpenRouter | Provider::DeepSeek => &[],
             Provider::Pi => &[Self::ReadOnly, Self::Full],
             Provider::Claude => &[Self::Ask, Self::AutoEdit, Self::Auto, Self::Full],
             Provider::OpenCode => &[Self::Ask, Self::AutoEdit, Self::Full],
@@ -440,7 +459,7 @@ pub fn effort_levels(provider: Provider) -> &'static [&'static str] {
         Provider::Pi => &["off", "minimal", "low", "medium", "high", "xhigh", "max"],
         Provider::Antigravity => &["low", "medium", "high", "xhigh", "max"],
         Provider::Codex => &["low", "medium", "high", "xhigh", "max"],
-        Provider::OpenRouter | Provider::OpenCode => &[],
+        Provider::OpenRouter | Provider::DeepSeek | Provider::OpenCode => &[],
     }
 }
 
@@ -475,8 +494,8 @@ impl FooterChips {
         Self {
             effort: !effort_levels(provider).is_empty(),
             access: !AccessMode::for_provider(provider).is_empty(),
-            folder: provider != Provider::OpenRouter,
-            toggles: provider == Provider::OpenRouter,
+            folder: !provider.is_api(),
+            toggles: provider.is_api(),
         }
     }
 }
@@ -1122,6 +1141,19 @@ impl Settings {
 
     pub fn provider(&self) -> Provider {
         self.provider.unwrap_or_default()
+    }
+
+    /// Model aether's own loop sends for an API provider.
+    pub fn api_model(&self, provider: Provider) -> String {
+        match provider {
+            Provider::DeepSeek => self
+                .provider_models
+                .get(provider.key())
+                .filter(|m| !m.is_empty())
+                .cloned()
+                .unwrap_or_else(|| DEEPSEEK_DEFAULT_MODEL.into()),
+            _ => self.model.clone(),
+        }
     }
 
     pub fn default_access(&self, provider: Provider) -> AccessMode {

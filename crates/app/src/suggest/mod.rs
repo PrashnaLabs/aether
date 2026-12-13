@@ -96,11 +96,7 @@ impl ChatApp {
         let chat = &self.chats[self.active];
         let (title, items) = match trigger_char {
             '/' => {
-                let title = if chat.is_agent() {
-                    format!("Commands ({})", chat.provider.label())
-                } else {
-                    "Commands (OpenRouter)".to_string()
-                };
+                let title = format!("Commands ({})", chat.provider.label());
                 (title.into(), self.slash_commands(&query))
             }
             '@' => {

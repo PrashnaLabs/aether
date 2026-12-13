@@ -5,6 +5,7 @@ use gpui_kit::{Hsla, Styled, rgb};
 pub fn provider_icon_path(provider: Provider) -> &'static str {
     match provider {
         Provider::OpenRouter => "icons/provider-openrouter.svg",
+        Provider::DeepSeek => "icons/provider-deepseek.svg",
         Provider::Claude => "icons/provider-claude.svg",
         Provider::Codex => "icons/provider-codex.svg",
         Provider::Pi => "icons/provider-pi.svg",
@@ -19,6 +20,7 @@ pub fn provider_tint(provider: Provider) -> Hsla {
         Provider::Pi => 0xa78bfa,
         Provider::Antigravity => 0x5eead4,
         Provider::OpenCode => 0x93a9ff,
+        Provider::DeepSeek => 0x4d6bfe,
         Provider::Codex | Provider::OpenRouter => 0xc9ccd6,
     })
     .into()
