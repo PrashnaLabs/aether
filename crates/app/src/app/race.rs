@@ -1,7 +1,7 @@
 //! `/race <task>`: the same task to up to three agents at once, each in its own
 //! worktree, side by side, tracked on one board card where the user keeps one.
 
-use aether_core::Provider;
+use aether_core::{AccessMode, Provider};
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{Context, Window};
@@ -73,7 +73,8 @@ impl ChatApp {
         let chat = &self.chats[ix];
         let ready = |p: Provider| {
             self.probes.get(&p).is_some_and(|pr| pr.installed && pr.degraded.is_none())
-                && child_access(chat.access, p).is_ok()
+                // a racer that could only read can't do the task
+                && child_access(chat.access, p).is_ok_and(|m| m != AccessMode::ReadOnly)
         };
         let racers = racers(chat.provider, ready);
         let error = if task.is_empty() {
