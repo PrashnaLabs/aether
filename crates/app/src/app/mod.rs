@@ -62,7 +62,9 @@ pub(crate) use watch::{WATCH_STRIP, watch_item};
 mod worktree;
 
 pub(crate) use chat::Bulk;
-pub(crate) use format::{chat_markdown, display_path, format_full, format_time, now_ms};
+pub(crate) use format::{
+    chat_markdown, display_path, format_full, format_time, now_ms, spend_text,
+};
 pub(crate) use providers::{picker_value, stored_model};
 use sidebar::folder_label;
 use worktree::SetupJob;

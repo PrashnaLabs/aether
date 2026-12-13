@@ -614,7 +614,7 @@ impl ChatApp {
     /// Asks where to save the active chat, then writes it as Markdown.
     pub(crate) fn export_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let chat = &self.chats[self.active];
-        let md = chat_markdown(chat);
+        let md = chat_markdown(chat, &self.model_prices);
         let name = export_filename(&chat.title);
         let home = Some(aether_core::home_dir())
             .filter(|home| !home.as_os_str().is_empty())

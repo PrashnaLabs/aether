@@ -1052,6 +1052,9 @@ impl ChatApp {
                 muted,
             )
         });
+        let linked = card.chats.iter().filter_map(|cid| self.chats.iter().find(|c| c.id == *cid));
+        let spend = crate::app::spend_text(linked, &self.model_prices)
+            .map(|spend| meta_row("Spend", div().child(spend), muted));
         let updated = meta_row(
             "Updated",
             div().child(relative_time(card.updated_at, now, &chrono::Local)),
@@ -1155,6 +1158,7 @@ impl ChatApp {
                                 .border_color(border)
                                 .children(project)
                                 .children(pr)
+                                .children(spend)
                                 .children(gone)
                                 .child(updated),
                         ),

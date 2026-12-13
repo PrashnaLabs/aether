@@ -7,7 +7,36 @@ use super::*;
 fn chat_markdown_lists_each_turn_and_skips_empty_drafts() {
     let mut chat = chat_with("Greet", &["hello", "Hi there"]);
     chat.messages.insert(1, Message::assistant());
-    assert_eq!(chat_markdown(&chat), "# Greet\n\n## You\n\nhello\n\n## Aether\n\nHi there\n");
+    let prices = HashMap::new();
+    assert_eq!(
+        chat_markdown(&chat, &prices),
+        "# Greet\n\n## You\n\nhello\n\n## Aether\n\nHi there\n"
+    );
+}
+
+#[test]
+fn chat_markdown_shows_an_agents_tools_and_costs() {
+    let mut chat = chat_with("Fix", &["fix it", "Fixed."]);
+    chat.provider = aether_core::Provider::Claude;
+    let reply = &mut chat.messages[1];
+    reply.cost_micros = 120_000;
+    reply.steps.insert(
+        0,
+        aether_core::Step::Tool(aether_core::ToolCall::new(
+            "t1",
+            "cargo test",
+            aether_core::ToolDetail::Command {
+                command: "cargo test".into(),
+                cwd: None,
+                output: "ok".into(),
+                exit_code: Some(0),
+            },
+        )),
+    );
+    let md = chat_markdown(&chat, &HashMap::new());
+    assert!(md.starts_with("# Fix\n\nSpend: $0.12\n"), "{md}");
+    assert!(md.contains("## Claude Code\n\n- Ran `cargo test` → exit 0\n"), "{md}");
+    assert!(md.ends_with("Fixed.\n\n_Cost: $0.12_\n"), "{md}");
 }
 
 #[test]
