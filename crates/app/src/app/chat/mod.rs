@@ -14,6 +14,7 @@ use super::{Chat, ChatApp, ChatViewMode, Page, chat_cwd};
 
 mod checkpoint;
 mod checks;
+mod review;
 pub(crate) use checks::RunningChecks;
 mod commands;
 mod create;

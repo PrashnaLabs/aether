@@ -95,6 +95,7 @@ impl ChatApp {
             let changed = checkpoint.before != tree;
             checkpoint.after = tree;
             if changed {
+                self.mark_to_review(ix, reply_ix);
                 self.start_checks(ix, reply_ix, cx);
             }
         } else {
@@ -195,6 +196,9 @@ impl ChatApp {
             Ok(undone) => undone,
             Err(e) => return window.push_notification(Notification::error(undo_error(&e)), cx),
         };
+        if let Some(ix) = self.chat_ix(id) {
+            self.mark_reviewed(ix, msg);
+        }
         self.rewind_after_undo(id, epoch, msg, &undone, window, cx);
         self.refresh_git(false, cx);
         window.push_notification(Notification::info(undone_text(&undone)), cx);

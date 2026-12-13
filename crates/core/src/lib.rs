@@ -594,6 +594,10 @@ pub struct Message {
     /// The project's after-turn checks, run once the turn's changes landed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<CheckRun>,
+    /// `Some(false)` while this reply's file changes wait for the user to look
+    /// at them, `Some(true)` once they did; `None` when it changed nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed: Option<bool>,
     /// Loaded from disk: when its run started is unknown.
     #[serde(skip)]
     pub restored: bool,
@@ -635,6 +639,7 @@ impl Message {
             error: None,
             checkpoint: None,
             checks: Vec::new(),
+            reviewed: None,
             restored: false,
             started: Instant::now(),
             thinking_since: None,
@@ -668,6 +673,7 @@ impl Message {
             error: None,
             checkpoint: None,
             checks: Vec::new(),
+            reviewed: None,
             restored: false,
             started: Instant::now(),
             thinking_since: None,

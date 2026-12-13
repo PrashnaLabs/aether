@@ -118,6 +118,44 @@ impl ChatApp {
         spend_since(&chat.messages, &self.model_prices, midnight) as f64 / 1e6
     }
 
+    /// "3 to review": agents' changes nobody looked at yet; opens the oldest.
+    fn render_review_status(&self, view: &Entity<ChatApp>, cx: &App) -> Option<AnyElement> {
+        let count = self.review_count();
+        if count == 0 {
+            return None;
+        }
+        let view = view.clone();
+        let hint = crate::actions::key_hint(&crate::actions::ReviewNextChange, cx)
+            .map(|k| format!(" ({k})"))
+            .unwrap_or_default();
+        let label = format!("{count} to review");
+        Some(
+            h_flex()
+                .id("status-review")
+                .debug_selector(|| "status-review".into())
+                .flex_none()
+                .gap(px(4.))
+                .px(px(6.))
+                .py(px(2.))
+                .corner(px(4.))
+                .items_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(cx.theme().secondary_hover))
+                .child(gpui_kit::component::Icon::new(Lucide::FileDiff).size(px(12.)))
+                .child(label.clone())
+                .tooltip(move |window, cx| {
+                    gpui_kit::component::tooltip::Tooltip::new(format!(
+                        "Agents' changes you haven't opened yet. Open the oldest{hint}."
+                    ))
+                    .build(window, cx)
+                })
+                .on_click(move |_, window, cx| {
+                    view.update(cx, |this, cx| this.review_next(window, cx))
+                })
+                .into_any_element(),
+        )
+    }
+
     fn render_status_nav(&self, view: &Entity<ChatApp>, cx: &App) -> Div {
         let page = self.page;
         let toggle = |target: Page| {
@@ -247,6 +285,7 @@ impl ChatApp {
         let clock_click_view = view.clone();
         let nav = self.render_status_nav(view, cx);
         let org = self.render_org_status(view, window, cx);
+        let review = self.render_review_status(view, cx);
         let usage = self.render_usage_strip(view, window, cx);
         let visible = |key: &str| !self.settings.bottom_bar_hidden.iter().any(|k| k == key);
         let resources = self.sys_sample.filter(|_| visible("cpu") || visible("memory")).map(|s| {
@@ -309,6 +348,7 @@ impl ChatApp {
                     .min_w_0()
                     .gap_2()
                     .items_center()
+                    .children(review)
                     .children(org)
                     .children(resources)
                     // Right Side: Global Date & Time Clock
