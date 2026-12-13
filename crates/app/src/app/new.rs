@@ -667,6 +667,7 @@ impl ChatApp {
             attach_error: None,
             attaching: HashMap::new(),
             quotes: HashMap::new(),
+            checks: HashMap::new(),
             btw: HashMap::new(),
             btw_open: false,
             workspace_open: false,

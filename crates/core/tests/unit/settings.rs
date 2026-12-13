@@ -262,6 +262,7 @@ fn project_maps_default_empty_and_round_trip() {
                 name: "dev".into(),
                 command: "pnpm dev".into(),
                 on_new_worktree: false,
+                after_turn: false,
             }],
         )]
         .into(),

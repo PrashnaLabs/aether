@@ -280,7 +280,7 @@ impl ChatApp {
                     .into_any_element()
             }
             Block::Live => return None,
-            Block::Footer => return self.footer_row(msg, view),
+            Block::Footer => return self.footer_row(msg, view, cx),
         })
     }
 

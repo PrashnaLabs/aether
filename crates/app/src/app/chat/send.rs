@@ -448,6 +448,7 @@ impl ChatApp {
         chat.cancel = Some(cancel);
         let chat_id = chat.id;
         self.board_on_turn(chat_id, Turn::Started);
+        self.cancel_checks(chat_id);
         self.snapshot_turn(ix, reply_ix, false, cx);
         self.list_turn(ix, prev, follow, cx);
         if ix == self.active {
@@ -524,6 +525,7 @@ impl ChatApp {
         chat.cancel = Some(reply.cancel);
         let (run, epoch, chat_id) = (chat.run, chat.epoch, chat.id);
         self.board_on_turn(chat_id, Turn::Started);
+        self.cancel_checks(chat_id);
         self.snapshot_turn(ix, reply_ix, false, cx);
         self.persist(ix);
         if ix == self.active {
@@ -720,6 +722,13 @@ impl ChatApp {
                 self.refresh_health(ix, now_ms());
             }
             self.snapshot_turn(ix, reply_ix, true, cx);
+            let edited = self.chats[ix]
+                .messages
+                .get(reply_ix)
+                .is_some_and(|m| aether_ui::edit_totals(&m.steps) != (0, 0));
+            if edited {
+                self.start_checks(ix, reply_ix, cx);
+            }
             self.persist(ix);
             self.sync_chat_rows(ix, Some(reply_ix), cx);
             let chat = &self.chats[ix];
