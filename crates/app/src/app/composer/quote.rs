@@ -47,7 +47,7 @@ pub(in crate::app) fn offer_selection(
 impl ChatApp {
     /// Puts `text` in the active chat's composer, after anything already typed,
     /// and focuses it; the user reviews it and sends.
-    pub(in crate::app) fn add_to_composer(
+    pub(crate) fn add_to_composer(
         &mut self,
         text: &str,
         window: &mut Window,

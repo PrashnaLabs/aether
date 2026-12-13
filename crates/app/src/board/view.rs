@@ -339,6 +339,17 @@ impl ChatApp {
             .child(search)
             .child(authors)
             .children(switch)
+            .children(project.clone().filter(|_| scope.is_some()).map(|dir| {
+                aether_ui::button("board-import-issues")
+                    .ghost()
+                    .small()
+                    .icon(Lucide::CircleDot)
+                    .label("Import issues")
+                    .tooltip("Add this project's open GitHub issues as cards, with the gh CLI")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.import_issues(dir.clone(), window, cx)
+                    }))
+            }))
             .child(
                 aether_ui::button("board-new-card")
                     .primary()
@@ -997,6 +1008,50 @@ impl ChatApp {
         let unlinked = !card.chats.is_empty() && chat.is_none();
         let gone = unlinked
             .then(|| meta_row("Agent", div().text_color(muted).child("Chat deleted"), muted));
+        let pr = self.card_prs.get(&id).map(|pr| {
+            let url = pr.url.clone();
+            let send =
+                (!pr.failed.is_empty() && pr.failed_run.is_some()).then(|| {
+                    aether_ui::button("board-pr-send")
+                        .outline()
+                        .xsmall()
+                        .label("Send failures to agent")
+                        .tooltip("Put the failing check's log in the message to this card's agent")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.send_ci_failures(id, window, cx)
+                        }))
+                });
+            meta_row(
+                "Pull request",
+                h_flex()
+                    .gap(px(6.))
+                    .items_center()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .id("board-pr-link")
+                            .min_w_0()
+                            .truncate()
+                            .cursor_pointer()
+                            .hover(|s| s.underline())
+                            .child(pr.summary())
+                            .on_click(move |_, _, cx| cx.open_url(&url)),
+                    )
+                    .children(send)
+                    .child(
+                        aether_ui::button("board-pr-refresh")
+                            .ghost()
+                            .xsmall()
+                            .icon(Lucide::RefreshCw)
+                            .accessibility_label("Refresh pull request")
+                            .tooltip("Refresh")
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.fetch_card_pr(id, cx)),
+                            ),
+                    ),
+                muted,
+            )
+        });
         let updated = meta_row(
             "Updated",
             div().child(relative_time(card.updated_at, now, &chrono::Local)),
@@ -1099,6 +1154,7 @@ impl ChatApp {
                                 .border_t_1()
                                 .border_color(border)
                                 .children(project)
+                                .children(pr)
                                 .children(gone)
                                 .child(updated),
                         ),

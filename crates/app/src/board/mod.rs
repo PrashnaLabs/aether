@@ -1,5 +1,8 @@
+mod github;
 pub(crate) mod model;
 mod view;
+
+pub(crate) use github::PrInfo;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -230,6 +233,7 @@ impl ChatApp {
         self.board_selected = Some(id);
         self.board_title.update(cx, |s, cx| s.set_value(title, window, cx));
         self.board_body.update(cx, |s, cx| s.set_value(body, window, cx));
+        self.fetch_card_pr(id, cx);
         cx.notify();
     }
 
