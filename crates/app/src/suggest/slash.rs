@@ -86,6 +86,11 @@ impl ChatApp {
                 SlashCommand::Prefill("/btw ".into()),
             ));
             all.push((
+                "race".into(),
+                "Give a task to several agents at once, each in its own worktree".into(),
+                SlashCommand::Prefill("/race ".into()),
+            ));
+            all.push((
                 "doctor".into(),
                 "Check agent CLI binary, environment and diagnostics".into(),
                 SlashCommand::Doctor,

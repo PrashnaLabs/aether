@@ -45,6 +45,8 @@ mod format;
 mod links;
 mod new;
 pub(crate) mod orchestrate;
+mod race;
+pub(crate) use race::{KEPT, RACE, racer_summary};
 pub(crate) mod providers;
 mod render;
 mod session_ui;

@@ -750,6 +750,64 @@ impl ChatApp {
             }))
     }
 
+    /// Under a racer's row: what it did, then Keep this one, Kept, or Remove worktree.
+    fn race_row(
+        &self,
+        card: i64,
+        chat: &Chat,
+        winner: Option<i64>,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let cid = chat.id;
+        let action = match winner {
+            None => Some(
+                aether_ui::button(("board-race-keep", cid as u64))
+                    .outline()
+                    .xsmall()
+                    .icon(Lucide::Check)
+                    .label("Keep this one")
+                    .tooltip("Stop the other agents; you can then remove their worktrees")
+                    .on_click(cx.listener(move |this, _, _, cx| this.keep_racer(card, cid, cx)))
+                    .into_any_element(),
+            ),
+            Some(w) if w == cid => Some(
+                chip("Kept".into(), overlay_strong(cx), cx.theme().foreground).into_any_element(),
+            ),
+            Some(_) if chat.has_worktree(&self.missing_folders, &self.settings.workspace_root) => {
+                Some(
+                    aether_ui::button(("board-race-remove", cid as u64))
+                        .ghost()
+                        .xsmall()
+                        .icon(Lucide::Trash)
+                        .label("Remove worktree")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if let Some(ix) = this.chat_ix(cid) {
+                                this.remove_worktree(ix, window, cx);
+                            }
+                        }))
+                        .into_any_element(),
+                )
+            }
+            Some(_) => None,
+        };
+        h_flex()
+            .pl(px(18.))
+            .gap(px(6.))
+            .items_center()
+            .text_size(px(11.5))
+            .text_color(muted)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(crate::app::racer_summary(chat, &self.model_prices)),
+            )
+            .children(action)
+            .into_any_element()
+    }
+
     fn board_detail(
         &self,
         now: i64,
@@ -842,12 +900,16 @@ impl ChatApp {
                     )
             })
             .collect();
+        let race = card.labels.iter().any(|l| l == crate::app::RACE);
+        let kept = race && card.labels.iter().any(|l| l == crate::app::KEPT);
+        let winner = card.chats.last().copied().filter(|_| kept);
         let agents: Vec<_> = card
             .chats
             .iter()
             .filter_map(|cid| self.chats.iter().find(|c| c.id == *cid && !c.archived))
             .map(|c| {
                 let cid = c.id;
+                let race_row = race.then(|| self.race_row(id, c, winner, cx));
                 let status = card_status(
                     c.status(now),
                     c.messages.last().is_some_and(|m| m.failed),
@@ -855,7 +917,7 @@ impl ChatApp {
                 );
                 let (bg, tint) = status_tint(status, cx);
                 let state = badge(status, c.turn_at, now).map(|t| pill(t, bg, tint));
-                h_flex()
+                let row = h_flex()
                     .gap(px(6.))
                     .items_center()
                     .min_h(px(26.))
@@ -873,7 +935,8 @@ impl ChatApp {
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.board_open_chat(cid, window, cx)
                             })),
-                    )
+                    );
+                v_flex().children([row.into_any_element()]).children(race_row)
             })
             .collect();
         let notes: Vec<_> = card
