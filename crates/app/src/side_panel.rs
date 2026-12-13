@@ -263,6 +263,7 @@ impl ChatApp {
             *target = DiffTarget { reply, epoch, scroll: ScrollHandle::new() };
         }
         reveal_file(&target.scroll, &files, file.as_deref());
+        self.mark_reviewed(self.active, reply);
         self.diff_open = true;
         self.open_explorer_view(ExplorerView::Diff, window, cx);
         self.git.open.insert(id);
@@ -333,6 +334,7 @@ impl ChatApp {
         let body = match shown {
             Some((target, files)) if !files.is_empty() => {
                 let view = cx.entity();
+                let quote = view.clone();
                 let cwd = chat.folder(&self.settings.workspace_root);
                 ReplyDiff::new(
                     format!("reply-diff-{}-{}", chat.id, target.reply),
@@ -342,6 +344,9 @@ impl ChatApp {
                 .cwd(cwd.map(|c| c.to_string_lossy().into_owned().into()))
                 .on_open_file(move |path, window, cx| {
                     view.update(cx, |this, cx| this.open_reply_file(path, window, cx))
+                })
+                .on_quote(move |line, window, cx| {
+                    quote.update(cx, |this, cx| this.quote_diff_line(line, window, cx))
                 })
                 .into_any_element()
             }

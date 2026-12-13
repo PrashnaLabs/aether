@@ -43,7 +43,9 @@ pub use agent_selector::{
 pub use command_menu::CommandMenu;
 pub use composer::*;
 pub use context_ring::{ContextRing, PlanQuota, format_tokens};
-pub use diff_view::{Change as DiffChange, DiffLines, DiffRow, parse as parse_diff};
+pub use diff_view::{
+    Change as DiffChange, DiffLines, DiffRow, LineQuote, OnQuote, parse as parse_diff,
+};
 pub use hero::*;
 pub use highlight::*;
 pub use links::{FileLink, OpenFileLink, OpenWebLink, parse_file_link};

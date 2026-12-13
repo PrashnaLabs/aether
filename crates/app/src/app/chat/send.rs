@@ -380,6 +380,7 @@ impl ChatApp {
             }
         }
         let model = self.sending_model(&self.chats[ix]);
+        self.mark_all_reviewed(ix);
         let chat = &mut self.chats[ix];
         let prev = chat.messages.len().checked_sub(1);
         chat.stopped = false;
@@ -727,6 +728,7 @@ impl ChatApp {
                 .get(reply_ix)
                 .is_some_and(|m| aether_ui::edit_totals(&m.steps) != (0, 0));
             if edited {
+                self.mark_to_review(ix, reply_ix);
                 self.start_checks(ix, reply_ix, cx);
             }
             self.persist(ix);

@@ -623,6 +623,13 @@ impl ChatApp {
                         None,
                     ),
                     (
+                        item("Review next change")
+                            .icon(gpui_kit::assets::IconName::FileDiff)
+                            .keywords(["review", "diff", "changes", "queue", "agent"])
+                            .action(Box::new(crate::actions::ReviewNextChange)),
+                        None,
+                    ),
+                    (
                         item("Tasks board")
                             .icon(gpui_kit::assets::IconName::LayoutDashboard)
                             .keywords(["kanban", "tasks", "cards", "todo"])
