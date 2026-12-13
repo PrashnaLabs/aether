@@ -941,6 +941,20 @@ fn agy_error_line_is_the_headline_and_not_repeated_in_the_tail() {
 }
 
 #[test]
+fn a_quota_exit_names_the_spent_account_before_the_error() {
+    let mut s = State { active: true, account: Some("a@x.com".into()), ..State::default() };
+    on_stderr(&mut s, r#"AGY_ERROR: {"message":"quota exceeded"}"#);
+    let out = closed(&mut s, true);
+    let spent = Update::KeyFailed { name: "a@x.com".into(), failure: KeyFailure::OutOfCredit };
+    assert_eq!(out.first(), Some(&spent), "{out:?}");
+    assert!(matches!(out.get(1), Some(Update::Error(why)) if why.starts_with("quota exceeded")));
+    // without Aether's accounts, or for another error, only the error
+    let plain = State { account: None, ..State::default() };
+    assert_eq!(errors(&plain, "quota exceeded".into()), [Update::Error("quota exceeded".into())]);
+    assert_eq!(errors(&s, "agy exited".into()), [Update::Error("agy exited".into())]);
+}
+
+#[test]
 fn mode_auto_unavailable_on_stderr_falls_back_to_accept_edits() {
     let mut s = State { requested: AccessMode::Auto, epoch: 3, ..State::default() };
     let out = on_stderr(&mut s, "error: --mode auto is unavailable for this account");

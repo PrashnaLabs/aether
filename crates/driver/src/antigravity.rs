@@ -10,11 +10,12 @@ use futures::channel::mpsc::UnboundedSender;
 use serde_json::{Value, json};
 
 use aether_core::{
-    AccessMode, Answer, Approval, ApprovalKind, Ask, Attachment, MutexExt, Notice, NoticeKind,
-    NoticeState, Provider, ToolCall, ToolDetail, ToolStatus, Update, find_binary, home_dir,
-    repaired_path, without_attached_files,
+    AGY_HOME_ENV, AccessMode, Answer, Approval, ApprovalKind, Ask, Attachment, KeyFailure,
+    MutexExt, Notice, NoticeKind, NoticeState, Provider, ToolCall, ToolDetail, ToolStatus, Update,
+    find_binary, home_dir, repaired_path, without_attached_files,
 };
 
+use super::agy_accounts::{activate, out_of_quota, token_email};
 use super::lines::{MAX_LINE, capped_lines, oversized};
 use super::record::{self, Recorder};
 use super::spawn::{StderrTail, command, log_unknown, spawn_logged};
@@ -115,6 +116,8 @@ struct State {
     dead: Option<String>,
     /// Subagent rows dispatched this turn; agy's next system message carries their report.
     dispatched: Vec<String>,
+    /// Email of the Aether account agy runs as; `None` when Aether manages no accounts.
+    account: Option<String>,
     /// The turn's denials so far, as the rerun card and its lines.
     rerun: Option<(Approval, Vec<String>)>,
 }
@@ -175,6 +178,8 @@ impl AntigravityDriver {
         let mut cmd = command(&self.opts, "agy").ok_or_else(|| {
             "agy is not installed; install it or set an explicit binary path".to_string()
         })?;
+        let account = sign_in(&self.opts);
+        cmd.env_remove(AGY_HOME_ENV);
         let conversation = self.state.guard().conversation.clone();
         cmd.args(launch_args(&self.opts, &conversation, full))
             .envs(spawn_env(&self.opts))
@@ -188,6 +193,7 @@ impl AntigravityDriver {
             s.full = full;
             s.requested = requested_mode(self.opts.access);
             s.model.clone_from(&self.opts.model);
+            s.account = account;
             s.stderr = StderrTail::default();
             s.agy_error = None;
             s.epoch
@@ -451,7 +457,7 @@ fn end_turn(s: &mut State, error: Option<String>) -> Vec<Update> {
     s.cancelled = false;
     s.ask = None;
     let mut out = refuse_inputs(s);
-    out.extend(error.map(Update::Error));
+    out.extend(error.into_iter().flat_map(|e| errors(s, e)));
     out.push(Update::Final(String::new()));
     out
 }
@@ -632,7 +638,7 @@ fn closed(s: &mut State, started: bool) -> Vec<Update> {
         s.active = false;
         out.extend(refuse_inputs(s));
         if !s.cancelled {
-            out.push(Update::Error(why.clone()));
+            out.extend(errors(s, why.clone()));
         }
         out.push(Update::Final(String::new()));
     }
@@ -646,11 +652,30 @@ fn fail(s: &mut State, tx: &UnboundedSender<Update>, why: String) {
     let _ = tx.unbounded_send(spawn_notice(NoticeState::Failed));
     if s.active {
         s.active = false;
-        for u in refuse_inputs(s) {
+        for u in refuse_inputs(s).into_iter().chain(errors(s, why)) {
             let _ = tx.unbounded_send(u);
         }
-        let _ = tx.unbounded_send(Update::Error(why));
         let _ = tx.unbounded_send(Update::Final(String::new()));
+    }
+}
+
+/// The run's error, after the account's failure when it says the account is out of quota.
+fn errors(s: &State, why: String) -> Vec<Update> {
+    let spent = s.account.clone().filter(|_| out_of_quota(&why));
+    let failed = spent.map(|name| Update::KeyFailed { name, failure: KeyFailure::OutOfCredit });
+    failed.into_iter().chain([Update::Error(why)]).collect()
+}
+
+/// Puts the account the launch asks for in place of agy's login; returns who agy runs as.
+fn sign_in(opts: &DriverStartOptions) -> Option<String> {
+    let (_, dir) = opts.env.iter().find(|(k, _)| k == AGY_HOME_ENV)?;
+    let home = home_dir();
+    match activate(&home, Path::new(dir)) {
+        Ok(email) => Some(email),
+        Err(e) => {
+            eprintln!("aether: couldn't switch the agy account to {dir}: {e}");
+            token_email(&home)
+        }
     }
 }
 
@@ -1233,7 +1258,7 @@ fn result(s: &mut State, r: &Value) -> Vec<Update> {
     }
     if r["status"] == "ERROR" && !s.cancelled {
         let error = r["error"].as_str().filter(|e| !e.is_empty()).unwrap_or("agy run failed");
-        out.push(Update::Error(error.to_string()));
+        out.extend(errors(s, error.to_string()));
     }
     if s.cancelled || s.inputs.is_empty() {
         if let Some((approval, lines)) = s.rerun.take().filter(|_| !s.full && !s.cancelled) {

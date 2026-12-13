@@ -15,6 +15,7 @@ const USAGE: &str = "usage: record --provider claude|codex|opencode|pi|agy --pro
   --then TEXT             a second prompt, sent after the first Final (repeatable)
   --access M              ask|read-only|auto-edit|auto|full (default ask)
   --model ID, --effort E, --resume ID
+  --env KEY=VALUE         extra env for the CLI, such as an account (repeatable)
   --fork                  fork the --resume session instead of continuing it
   --rollback ID           roll the --resume session back natively to ID first
   --seed TEXT             inject TEXT as native history before the first prompt (repeatable)
@@ -77,6 +78,11 @@ fn parse(argv: Vec<String>) -> Result<Args, String> {
             "--prompt" => prompts.insert(0, val()?),
             "--then" => prompts.push(val()?),
             "--model" => opts.model = val()?,
+            "--env" => {
+                let pair = val()?;
+                let (k, v) = pair.split_once('=').ok_or("--env takes KEY=VALUE")?;
+                opts.env.push((k.into(), v.into()));
+            }
             "--effort" => opts.effort = val()?,
             "--resume" => opts.resume = val()?,
             "--fork" => opts.fork = true,

@@ -1366,7 +1366,19 @@ impl ChatApp {
                                                             .child("Default access mode"),
                                                     )
                                                     .child(h_flex().child(access_picker)),
-                                            ),
+                                            )
+                                            .when(p == aether_core::Provider::Antigravity, |control| {
+                                                control.child(
+                                                    v_flex()
+                                                        .id("agy-accounts")
+                                                        .debug_selector(|| "agy-accounts".into())
+                                                        .gap_1()
+                                                        .child(div().text_xs().text_color(muted).child(
+                                                            "Google accounts, in the order they take over: when one runs out of quota mid-turn, the next one sends the turn again.",
+                                                        ))
+                                                        .child(self.agy_accounts_rows(cx)),
+                                                )
+                                            }),
                                     ),
                             )
                         },

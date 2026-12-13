@@ -706,10 +706,18 @@ pub fn fetch_opencode_plan_usage() -> Option<PlanUsage> {
     PlanUsage::parse_opencode(&body)
 }
 
-/// Fetches Antigravity quota by invoking `agy -p /usage`.
-pub fn fetch_antigravity_plan_usage(binary: &str) -> Option<PlanUsage> {
+/// Fetches Antigravity quota by invoking `agy -p /usage`; with `home`, for the account
+/// signed in there instead of agy's own login.
+pub fn fetch_antigravity_plan_usage(
+    binary: &str,
+    home: Option<&std::path::Path>,
+) -> Option<PlanUsage> {
     let bin = aether_core::find_binary("agy", binary)?;
-    let out = aether_core::command(bin).arg("-p").arg("/usage").output().ok()?;
+    let mut cmd = aether_core::command(bin);
+    if let Some(home) = home {
+        cmd.env("HOME", home);
+    }
+    let out = cmd.arg("-p").arg("/usage").output().ok()?;
     if !out.status.success() {
         return None;
     }

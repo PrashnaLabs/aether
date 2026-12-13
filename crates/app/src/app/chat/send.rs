@@ -678,6 +678,10 @@ impl ChatApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // the turn goes again on the next account instead of ending as failed
+        if self.chats[ix].epoch == epoch && self.agy_fail_over(ix, run, window, cx) {
+            return;
+        }
         let watched = self.session_is_watched(self.chats[ix].id, window, cx);
         let chat = &mut self.chats[ix];
         if chat.run == run {
@@ -891,6 +895,9 @@ impl ChatApp {
     ) {
         if let Update::KeyFailed { name, failure } = update {
             let provider = self.chats[ix].provider;
+            if provider == Provider::Antigravity {
+                return self.agy_spent(self.chats[ix].id, run, name, cx);
+            }
             return self.mark_key_failed(provider, name, failure, cx);
         }
         // a request outlives its run: dropping it would leave the agent waiting forever
