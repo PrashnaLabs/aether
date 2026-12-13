@@ -365,7 +365,7 @@ impl ChatApp {
                     aether_ui::button(SharedString::from(format!("btw-send-{id}-{ix}")))
                         .ghost()
                         .xsmall()
-                        .icon(Lucide::Send)
+                        .icon(Lucide::MessageSquarePlus)
                         .label("Send to agent")
                         .tooltip("Put this review in your message to the chat's agent")
                         .on_click(cx.listener(move |this, _, window, cx| {
