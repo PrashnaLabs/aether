@@ -7,19 +7,24 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
-const URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin";
-const SHA256: &str = "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002";
-pub const MODEL_BYTES: u64 = 147_964_211;
+// small.en: on a base M2 a pass takes ~0.4 s against ~1.7 s for large-v3-turbo, and
+// streaming needs passes fast enough to keep up with speech
+const FILE: &str = "ggml-small.en-q5_1.bin";
+const URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en-q5_1.bin";
+const SHA256: &str = "bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30";
+pub const MODEL_BYTES: u64 = 190_098_681;
+/// The smaller model earlier versions downloaded; removed once the new one is in.
+const OLD_FILE: &str = "ggml-base.en.bin";
 
 pub fn model_path() -> Option<PathBuf> {
-    aether_core::config_dir().map(|dir| dir.join("models/ggml-base.en.bin"))
+    aether_core::config_dir().map(|dir| dir.join("models").join(FILE))
 }
 
 static CHECKED: Mutex<Option<(PathBuf, u64, Option<SystemTime>, bool)>> = Mutex::new(None);
 
+/// Cheap enough for the UI thread: the full hash runs before the model loads.
 pub fn installed() -> bool {
-    let Some(path) = model_path() else { return false };
-    verify_model(&path)
+    model_path().and_then(|path| fs::metadata(path).ok()).is_some_and(|m| m.len() == MODEL_BYTES)
 }
 
 pub(crate) fn verify_model(path: &Path) -> bool {
@@ -57,6 +62,8 @@ pub fn download(cancel: &AtomicBool, progress: impl FnMut(u64)) -> Result<PathBu
         fetch(&part, cancel, progress).and_then(|()| install_verified(&part, &dest, SHA256));
     if result.is_err() {
         let _ = fs::remove_file(&part);
+    } else {
+        let _ = fs::remove_file(dest.with_file_name(OLD_FILE));
     }
     result.map(|()| dest)
 }

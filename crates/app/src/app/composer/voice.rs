@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use aether_voice::{Heard, MODEL_BYTES, Recording, VoiceError};
+use aether_voice::{Dictation, Heard, MODEL_BYTES, Transcript, VoiceError};
 use futures::StreamExt;
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::spinner::Spinner;
@@ -12,9 +12,13 @@ use gpui_kit::component::{ActiveTheme, Disableable, IconName, Sizable, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, AppContext, Context, SharedString, Task, Window, div};
 
-use crate::app::ChatApp;
+use crate::app::{ChatApp, project_dir};
 
 const MAX_RECORDING: Duration = Duration::from_secs(600);
+/// How often the banner picks up new words while listening.
+const LIVE_TICK: Duration = Duration::from_millis(250);
+/// Live words shown in the banner; older ones scroll off the front.
+const LIVE_CHARS: usize = 120;
 const MUTED: &str = if cfg!(target_os = "macos") {
     "Aether can't hear your microphone. Check System Settings > Privacy & Security > Microphone."
 } else {
@@ -40,8 +44,11 @@ pub(crate) enum VoiceState {
     },
     Recording {
         chat: i64,
-        recording: Recording,
+        recording: Dictation,
         started: Instant,
+        /// What the banner shows: the words so far and the clock's second.
+        words: String,
+        second: u64,
     },
     Transcribing {
         chat: i64,
@@ -62,27 +69,48 @@ pub(crate) fn no_speech_copy(heard: Heard) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn model_status(installed: bool) -> &'static str {
+fn model_size() -> String {
+    format!("{} MB", MODEL_BYTES / 1_048_576)
+}
+
+pub(crate) fn model_status(installed: bool) -> String {
+    let size = model_size();
     if installed {
-        "Installed. Takes 141 MB and runs on this device. English only."
+        format!("Installed. Takes {size} and runs on this device. English only.")
     } else {
-        "Not installed. A 141 MB download that runs on this device. English only."
+        format!("Not installed. A {size} download that runs on this device. English only.")
     }
+}
+
+/// The end of the live words, so the newest stay in view.
+fn latest_words(words: &str) -> String {
+    let skip = words.chars().count().saturating_sub(LIVE_CHARS);
+    if skip == 0 {
+        return words.to_string();
+    }
+    let tail: String = words.chars().skip(skip).collect();
+    format!("…{}", tail.trim_start())
 }
 
 pub(crate) fn voice_copy(state: &VoiceState, seconds: u64) -> Option<String> {
     match state {
         VoiceState::Idle => None,
-        VoiceState::NeedsModel { .. } => {
-            Some("Dictation needs a speech model (141 MB). It runs on this device.".into())
-        }
+        VoiceState::NeedsModel { .. } => Some(format!(
+            "Dictation needs a speech model ({}). It runs on this device.",
+            model_size()
+        )),
         VoiceState::Downloading { done, .. } => Some(format!(
             "Downloading speech model, {}%",
             (*done as f64 * 100. / MODEL_BYTES as f64).round()
         )),
         VoiceState::Opening { .. } => Some("Starting microphone…".into()),
-        VoiceState::Recording { .. } => {
-            Some(format!("Listening {}:{:02}", seconds / 60, seconds % 60))
+        VoiceState::Recording { words, .. } => {
+            let clock = format!("Listening {}:{:02}", seconds / 60, seconds % 60);
+            Some(if words.is_empty() {
+                clock
+            } else {
+                format!("{clock} · {}", latest_words(words))
+            })
         }
         VoiceState::Transcribing { .. } => Some("Transcribing…".into()),
     }
@@ -97,22 +125,30 @@ fn dictated_over(draft: &str, selected: Range<usize>, text: &str) -> String {
     dictated(&kept, selected.start, text)
 }
 
-fn transcript_of(samples: &[f32]) -> Result<String, String> {
-    if let Some(copy) = no_speech_copy(aether_voice::heard(samples)) {
-        return Err(copy.to_string());
-    }
-    let Some(model) = aether_voice::model_path() else {
-        return Err(VoiceError::Model("no config directory".into()).to_string());
-    };
-    transcript_outcome(aether_voice::transcribe(&model, samples), &model)
+/// Words the speech likely uses, so whisper spells them right.
+fn dictation_hint(project: &str, title: &str) -> String {
+    [project, title]
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(": ")
 }
 
-fn transcript_outcome(result: Result<String, VoiceError>, model: &Path) -> Result<String, String> {
+fn transcript_outcome(
+    result: Result<Transcript, VoiceError>,
+    model: Option<&Path>,
+) -> Result<String, String> {
     match result {
-        Ok(text) if text.is_empty() => Err(SILENCE.to_string()),
-        Ok(text) => Ok(text),
+        Ok(Transcript { heard, text }) => match no_speech_copy(heard) {
+            Some(copy) => Err(copy.to_string()),
+            None if text.is_empty() => Err(SILENCE.to_string()),
+            None => Ok(text),
+        },
         Err(error) => {
-            if matches!(error, VoiceError::Model(_)) {
+            if matches!(error, VoiceError::Model(_))
+                && let Some(model) = model
+            {
                 std::fs::remove_file(model).ok();
             }
             Err(error.to_string())
@@ -212,7 +248,7 @@ impl ChatApp {
     pub(crate) fn voice_model_status(&self) -> String {
         match &self.voice {
             VoiceState::Downloading { .. } => voice_copy(&self.voice, 0).unwrap_or_default(),
-            _ => model_status(aether_voice::installed()).into(),
+            _ => model_status(aether_voice::installed()),
         }
     }
 
@@ -279,16 +315,25 @@ impl ChatApp {
             self.voice = VoiceState::NeedsModel { chat };
             return;
         }
+        let Some(model) = aether_voice::model_path() else {
+            self.voice_note =
+                Some(VoiceError::Model("no config directory".into()).to_string().into());
+            return;
+        };
+        let current = &self.chats[self.active];
+        let project = project_dir(current, &self.settings.workspace_root);
+        let project = project.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+        let hint = dictation_hint(&project, &current.title);
         let started = Instant::now();
         self.voice = VoiceState::Opening { chat, started };
-        let opening = cx.background_spawn(async { Recording::start() });
+        let opening = cx.background_spawn(async move { Dictation::start(model, hint) });
         self.settle_opening(started, opening, window, cx);
     }
 
     pub(in crate::app) fn settle_opening(
         &self,
         started: Instant,
-        opening: Task<Result<Recording, VoiceError>>,
+        opening: Task<Result<Dictation, VoiceError>>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
@@ -313,7 +358,7 @@ impl ChatApp {
     pub(in crate::app) fn finish_opening(
         &mut self,
         started: Instant,
-        result: Result<Recording, VoiceError>,
+        result: Result<Dictation, VoiceError>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
@@ -324,7 +369,8 @@ impl ChatApp {
         match result {
             Ok(recording) => {
                 let started = Instant::now();
-                self.voice = VoiceState::Recording { chat, recording, started };
+                let (words, second) = (String::new(), 0);
+                self.voice = VoiceState::Recording { chat, recording, started, words, second };
                 self.watch_recording(started, window, cx);
             }
             Err(error) => {
@@ -338,7 +384,7 @@ impl ChatApp {
     fn watch_recording(&self, started: Instant, window: &Window, cx: &mut Context<Self>) {
         cx.spawn_in(window, async move |this, cx| {
             loop {
-                cx.background_executor().timer(Duration::from_secs(1)).await;
+                cx.background_executor().timer(LIVE_TICK).await;
                 let ticked =
                     this.update_in(cx, |this, window, cx| this.tick_recording(started, window, cx));
                 if !ticked.unwrap_or(false) {
@@ -362,15 +408,21 @@ impl ChatApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let VoiceState::Recording { recording, started: current, .. } = &self.voice else {
+        let VoiceState::Recording { recording, started: current, words, second, .. } =
+            &mut self.voice
+        else {
             return false;
         };
         if *current != started {
             return false;
         }
         let failure = recording.failure();
-        if failure.is_none() && started.elapsed() < MAX_RECORDING {
-            cx.notify();
+        if failure.is_none() && !recording.ended() && started.elapsed() < MAX_RECORDING {
+            let (latest, now) = (recording.live_text(), started.elapsed().as_secs());
+            if latest != *words || now != *second {
+                (*words, *second) = (latest, now);
+                cx.notify();
+            }
             return true;
         }
         if let Some(failure) = failure {
@@ -387,7 +439,9 @@ impl ChatApp {
         };
         self.voice = VoiceState::Transcribing { chat };
         cx.notify();
-        let work = cx.background_spawn(async move { transcript_of(&recording.finish()) });
+        let work = cx.background_spawn(async move {
+            transcript_outcome(recording.finish(), aether_voice::model_path().as_deref())
+        });
         self.settle_transcript(chat, work, window, cx);
     }
 

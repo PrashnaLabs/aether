@@ -108,11 +108,12 @@ pixels per side.
 ## Dictation
 
 Click the mic in the composer, or press `Cmd+Shift+M` on macOS or `Ctrl+Shift+M`
-elsewhere, and speak. Press it again or choose **Done**, and the text lands in the
-chat you started from.
+elsewhere, and speak. Your words show above the composer as you talk. Press it
+again or choose **Done**, and the text lands in the chat you started from.
 
-Speech turns into text on this device. The first use offers a one-time 141 MB
-model download and asks for microphone permission. Dictation is English only.
+Speech turns into text on this device, while you speak, so the text is ready
+almost as soon as you stop. The first use offers a one-time 181 MB model download
+and asks for microphone permission. Dictation is English only.
 **Settings > Composer** turns it off and downloads or removes the model.
 
 ## Notifications

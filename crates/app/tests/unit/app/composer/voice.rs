@@ -22,15 +22,18 @@ fn only_real_speech_goes_to_the_model() {
     assert_eq!(no_speech_copy(Heard::Muted), Some(MUTED));
     assert_eq!(no_speech_copy(Heard::Silence), Some(SILENCE));
     assert_eq!(no_speech_copy(Heard::Speech), None);
-    assert_eq!(transcript_of(&[0.; 160]), Err(MUTED.to_string()));
-    assert_eq!(transcript_of(&[0.0001; 160]), Err(SILENCE.to_string()));
+    let heard = |heard| Ok(Transcript { heard, text: "words".into() });
+    assert_eq!(transcript_outcome(heard(Heard::Muted), None), Err(MUTED.to_string()));
+    assert_eq!(transcript_outcome(heard(Heard::Silence), None), Err(SILENCE.to_string()));
+    assert_eq!(transcript_outcome(heard(Heard::Speech), None), Ok("words".to_string()));
 }
 
 #[test]
 fn an_empty_transcript_reads_as_silence() {
-    let nowhere = std::path::Path::new("/nonexistent/aether-voice-model");
-    assert_eq!(transcript_outcome(Ok(String::new()), nowhere), Err(SILENCE.to_string()));
-    assert_eq!(transcript_outcome(Ok("hi".into()), nowhere), Ok("hi".to_string()));
+    let nowhere = Some(std::path::Path::new("/nonexistent/aether-voice-model"));
+    let said = |text: &str| Ok(Transcript { heard: Heard::Speech, text: text.into() });
+    assert_eq!(transcript_outcome(said(""), nowhere), Err(SILENCE.to_string()));
+    assert_eq!(transcript_outcome(said("hi"), nowhere), Ok("hi".to_string()));
 }
 
 #[test]
@@ -40,12 +43,12 @@ fn only_a_model_that_will_not_load_is_removed() {
 
     let failed = VoiceError::Transcribe("boom".into());
     let note = failed.to_string();
-    assert_eq!(transcript_outcome(Err(failed), &model), Err(note));
+    assert_eq!(transcript_outcome(Err(failed), Some(&model)), Err(note));
     assert!(model.exists());
 
     let failed = VoiceError::Model("bad magic".into());
     let note = failed.to_string();
-    assert_eq!(transcript_outcome(Err(failed), &model), Err(note));
+    assert_eq!(transcript_outcome(Err(failed), Some(&model)), Err(note));
     assert!(!model.exists());
 }
 
@@ -53,7 +56,7 @@ fn only_a_model_that_will_not_load_is_removed() {
 fn the_banner_says_what_dictation_is_doing() {
     let chat = 1;
     assert_eq!(voice_copy(&VoiceState::Idle, 0), None);
-    assert!(voice_copy(&VoiceState::NeedsModel { chat }, 0).unwrap().contains("141 MB"));
+    assert!(voice_copy(&VoiceState::NeedsModel { chat }, 0).unwrap().contains("181 MB"));
     let cancel = Arc::new(AtomicBool::new(false));
     let half = VoiceState::Downloading { chat, done: MODEL_BYTES / 2, cancel };
     assert!(voice_copy(&half, 0).unwrap().contains("50%"));
@@ -71,5 +74,22 @@ fn the_banner_can_name_the_chat_the_text_goes_to() {
 fn the_model_row_says_whether_it_is_installed() {
     assert!(model_status(true).starts_with("Installed"));
     assert!(model_status(false).starts_with("Not installed"));
-    assert!(model_status(false).contains("141 MB"));
+    assert!(model_status(false).contains("181 MB"));
+}
+
+#[test]
+fn the_banner_keeps_the_newest_live_words_in_view() {
+    assert_eq!(latest_words("fix the bug"), "fix the bug");
+    let long = format!("{}the newest words", "older words ".repeat(20));
+    let shown = latest_words(&long);
+    assert!(shown.starts_with('…') && shown.ends_with("the newest words"));
+    assert!(shown.chars().count() <= LIVE_CHARS + 1);
+    assert_eq!(latest_words(&"é".repeat(200)).chars().count(), LIVE_CHARS + 1, "char-safe");
+}
+
+#[test]
+fn the_hint_names_the_project_and_the_chat() {
+    assert_eq!(dictation_hint("aether", "Fix login"), "aether: Fix login");
+    assert_eq!(dictation_hint("aether", " "), "aether");
+    assert_eq!(dictation_hint("", ""), "");
 }
