@@ -1,5 +1,5 @@
 use aether_agent::Reply;
-use aether_core::{AccessMode, Answer, Role, Update};
+use aether_core::{AccessMode, Answer, Provider, Role, Update};
 use futures::StreamExt;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::ButtonVariants;
@@ -16,18 +16,20 @@ pub(crate) struct BtwTurn {
     pub answer: String,
     pub error: Option<String>,
     pub running: bool,
+    /// The other agent asked for a second opinion, when this turn is one.
+    pub reviewer: Option<Provider>,
 }
 
 impl BtwTurn {
     fn new(question: String) -> Self {
-        Self { question, answer: String::new(), error: None, running: true }
+        Self { question, answer: String::new(), error: None, running: true, reviewer: None }
     }
 }
 
 pub(crate) struct BtwThread {
     pub turns: Vec<BtwTurn>,
     cancel: Option<aether_agent::Cancel>,
-    running: bool,
+    pub running: bool,
 }
 
 impl BtwThread {
@@ -81,19 +83,73 @@ fn empty_note(turn: &BtwTurn) -> Option<&'static str> {
 }
 
 impl ChatApp {
-    /// Asks one question in the chat's BTW thread, opening its panel.
-    pub(in crate::app) fn ask_btw(&mut self, ix: usize, question: String, cx: &mut Context<Self>) {
-        let chat = &self.chats[ix];
-        let id = chat.id;
-        let blocked = self.api_blocker(ix);
+    /// Opens chat `id`'s BTW panel with a new running turn; returns its index.
+    fn open_btw_turn(&mut self, id: i64, turn: BtwTurn) -> usize {
         self.btw_open = true;
         if self.settings.chat_layout != aether_core::ChatLayout::Tabbed {
             self.right_surface = Some(Surface::Btw);
         }
         let thread = self.btw.entry(id).or_insert_with(BtwThread::new);
-        thread.turns.push(BtwTurn::new(question.clone()));
-        let turn = thread.turns.len() - 1;
+        thread.turns.push(turn);
         thread.running = true;
+        thread.turns.len() - 1
+    }
+
+    /// Asks `reviewer`'s CLI, read-only in the chat's folder, for `prompt`; its
+    /// answer lands in the chat's BTW panel under `label`.
+    pub(in crate::app) fn ask_reviewer(
+        &mut self,
+        ix: usize,
+        reviewer: Provider,
+        label: String,
+        prompt: String,
+        cx: &mut Context<Self>,
+    ) {
+        let id = self.chats[ix].id;
+        if self.btw.get(&id).is_some_and(|t| t.running) {
+            return;
+        }
+        let turn =
+            self.open_btw_turn(id, BtwTurn { reviewer: Some(reviewer), ..BtwTurn::new(label) });
+        let mut settings = self.settings.clone();
+        settings.provider = Some(reviewer);
+        let model = crate::app::providers::initial_model(&self.settings, reviewer);
+        crate::app::providers::set_default_model(&mut settings, reviewer, model);
+        let session = aether_agent::ChatSession {
+            key: btw_key(id),
+            cwd: crate::app::chat_cwd(&self.chats[ix], &self.settings.workspace_root),
+            access: AccessMode::ReadOnly,
+            effort: String::new(),
+            resume: String::new(),
+            rollback: String::new(),
+            fork: false,
+            lead: false,
+            ephemeral: true,
+            delta_from: None,
+            window: None,
+            used: None,
+        };
+        let reply = self.agent.send(
+            &session.key,
+            prompt,
+            Vec::new(),
+            &settings,
+            "",
+            Vec::new(),
+            &[],
+            &session,
+        );
+        self.stream_btw(id, turn, reply, cx);
+    }
+
+    /// Asks one question in the chat's BTW thread, opening its panel.
+    pub(in crate::app) fn ask_btw(&mut self, ix: usize, question: String, cx: &mut Context<Self>) {
+        let chat = &self.chats[ix];
+        let id = chat.id;
+        let blocked = self.api_blocker(ix);
+        let turn = self.open_btw_turn(id, BtwTurn::new(question.clone()));
+        let chat = &self.chats[ix];
+        let thread = &self.btw[&id];
         if let Some(why) = blocked {
             let thread = self.btw.get_mut(&id).expect("thread just inserted");
             thread.turns[turn].error = Some(why);
@@ -172,7 +228,7 @@ impl ChatApp {
             .map(|t| t.question.clone())
             .unwrap_or_default();
         let api_key = self.key_for(chat.provider).cloned().unwrap_or_default();
-        let Reply { mut updates, cancel } = self.agent.send(
+        let reply = self.agent.send(
             &key,
             if chat.provider.is_api() {
                 side_prompt(&question)
@@ -189,6 +245,12 @@ impl ChatApp {
             &[],
             &session,
         );
+        self.stream_btw(id, turn, reply, cx);
+    }
+
+    /// Feeds a side run's updates into BTW turn `turn` of chat `id`.
+    fn stream_btw(&mut self, id: i64, turn: usize, reply: Reply, cx: &mut Context<Self>) {
+        let Reply { mut updates, cancel } = reply;
         match self.btw.get_mut(&id) {
             Some(thread) => thread.cancel = Some(cancel),
             None => return cancel.cancel(),
@@ -296,13 +358,27 @@ impl ChatApp {
                     .when_some(turn.error.clone(), |d, error| {
                         d.child(div().text_color(aether_ui::theme::danger_text(cx)).child(error))
                     });
+                let send = turn.reviewer.filter(|_| !turn.running && !turn.answer.is_empty());
+                let send = send.map(|reviewer| {
+                    let text =
+                        format!("{} reviewed your changes:\n\n{}", reviewer.label(), turn.answer);
+                    aether_ui::button(SharedString::from(format!("btw-send-{id}-{ix}")))
+                        .ghost()
+                        .xsmall()
+                        .icon(Lucide::Send)
+                        .label("Send to agent")
+                        .tooltip("Put this review in your message to the chat's agent")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.add_to_composer(&text, window, cx)
+                        }))
+                });
                 v_flex().w_full().min_w_0().gap_1().children([
                     aether_ui::UserMessage::new(
                         format!("btw-user-{id}-{ix}"),
                         turn.question.clone(),
                     )
                     .into_any_element(),
-                    answer.into_any_element(),
+                    answer.children(send).into_any_element(),
                 ])
             },
         ));

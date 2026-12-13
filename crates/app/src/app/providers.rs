@@ -872,7 +872,7 @@ pub(super) fn deepseek_probe(has_key: bool) -> ProviderProbe {
 }
 
 /// Model a fresh chat on `provider` starts with: the last one picked there.
-pub(super) fn initial_model(settings: &Settings, provider: Provider) -> String {
+pub(crate) fn initial_model(settings: &Settings, provider: Provider) -> String {
     match provider {
         Provider::OpenRouter => settings.model.clone(),
         Provider::OpenCode => settings
@@ -896,7 +896,7 @@ pub(super) fn binary_override(settings: &mut Settings, provider: Provider) -> Op
     }
 }
 
-pub(super) fn set_default_model(settings: &mut Settings, provider: Provider, model: String) {
+pub(crate) fn set_default_model(settings: &mut Settings, provider: Provider, model: String) {
     match provider {
         Provider::OpenRouter => settings.model = model,
         p => {

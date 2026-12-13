@@ -45,7 +45,7 @@ mod format;
 mod links;
 mod new;
 pub(crate) mod orchestrate;
-mod providers;
+pub(crate) mod providers;
 mod render;
 mod session_ui;
 mod sidebar;
@@ -273,7 +273,7 @@ pub(crate) fn project_dir(chat: &Chat, workspace_root: &str) -> PathBuf {
     }
 }
 
-fn chat_cwd(chat: &Chat, workspace_root: &str) -> std::path::PathBuf {
+pub(crate) fn chat_cwd(chat: &Chat, workspace_root: &str) -> std::path::PathBuf {
     if !chat.cwd.is_empty() {
         chat.cwd.clone().into()
     } else if !workspace_root.is_empty() {

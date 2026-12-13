@@ -36,3 +36,31 @@ fn the_queue_lists_unseen_changes_oldest_first() {
     let chats = vec![one, two, gone];
     assert_eq!(review_queue(&chats), [(1, 1), (0, 3)]);
 }
+
+#[test]
+fn the_reviewer_is_another_ready_agent() {
+    use aether_core::Provider::*;
+    assert_eq!(pick_reviewer(Claude, |_| true), Some(Codex));
+    assert_eq!(pick_reviewer(Codex, |_| true), Some(Claude));
+    assert_eq!(pick_reviewer(Claude, |p| p == OpenCode), Some(OpenCode));
+    assert_eq!(pick_reviewer(Claude, |p| p == Claude), None);
+}
+
+#[test]
+fn the_reviewed_diff_is_cut_on_a_char_boundary() {
+    let files = vec![aether_ui::FileEdits {
+        path: "a.rs".into(),
+        added: 1,
+        removed: 0,
+        diffs: vec!["+é".repeat(10)],
+    }];
+    assert_eq!(edits_diff(&files, 1024), format!("--- a.rs\n{}\n", "+é".repeat(10)));
+    let cut = edits_diff(&files, 11);
+    assert!(cut.starts_with("--- a.rs\n+"), "{cut}");
+    assert!(cut.ends_with("[the rest of the diff was cut]\n"));
+    let prompt =
+        second_opinion_prompt(aether_core::Provider::Claude, " fix it \n", "--- a.rs\n+x\n");
+    assert!(prompt.contains("(Claude Code)") || prompt.contains("(Claude)"), "{prompt}");
+    assert!(prompt.contains("request:\n\nfix it\n\n"));
+    assert!(prompt.ends_with("```diff\n--- a.rs\n+x\n```"));
+}
