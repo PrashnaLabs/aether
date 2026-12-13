@@ -14,7 +14,9 @@ use crate::settings_view::SettingsTab;
 use crate::usage_view::{UsageBreakdown, UsageMetric, UsageViewMode};
 use crate::workspace_popover::WorkspacePopover;
 use aether_agent::{Agent, SideUpdate, Store};
-use aether_core::{Appearance, Provider, SkillSource, attachments_dir, create_private_dir};
+use aether_core::{
+    Appearance, LOCAL_DEFAULT_URL, Provider, SkillSource, attachments_dir, create_private_dir,
+};
 use aether_ui::{
     AgentSelectorEvent, AgentSelectorState, ChatScrollerState, ChoiceMenuEvent, ChoiceMenuState,
     WorkspaceSelectState, composer_placeholder,
@@ -80,6 +82,11 @@ impl ChatApp {
         });
         let deepseek_key_input =
             cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("sk-…"));
+        let local_url_input = cx.new(|cx| {
+            let mut input = InputState::new(window, cx).placeholder(LOCAL_DEFAULT_URL);
+            input.set_value(settings.local_base_url.clone(), window, cx);
+            input
+        });
         let rename_input = cx.new(|cx| InputState::new(window, cx).placeholder("Chat name"));
         let sidebar_search = cx.new(|cx| InputState::new(window, cx).placeholder("Search chats"));
         let btw_input = cx.new(|cx| {
@@ -282,6 +289,11 @@ impl ChatApp {
             cx.subscribe_in(&deepseek_key_input, window, |this, _, ev: &InputEvent, window, cx| {
                 if let InputEvent::PressEnter { .. } = ev {
                     this.save_key(Provider::DeepSeek, window, cx);
+                }
+            }),
+            cx.subscribe_in(&local_url_input, window, |this, _, ev: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter { .. } = ev {
+                    this.save_local_url(window, cx);
                 }
             }),
             cx.subscribe_in(
@@ -586,6 +598,7 @@ impl ChatApp {
             deepseek_key: None,
             deepseek_key_status,
             deepseek_key_input,
+            local_url_input,
             page: Page::Chat,
             instructions,
             key_input,
@@ -806,6 +819,7 @@ impl ChatApp {
             app.new_chat(window, cx);
         }
         app.probe_providers(&CLIS, window, cx);
+        app.probe_providers(&[Provider::Local], window, cx);
         app.scan_agents(cx);
         app.load_open_apps(cx);
         cx.spawn_in(window, async move |this, cx| {

@@ -551,6 +551,7 @@ pub(crate) struct ChatApp {
     deepseek_key: Option<String>,
     pub(crate) deepseek_key_status: SharedString,
     pub(crate) deepseek_key_input: Entity<InputState>,
+    pub(crate) local_url_input: Entity<InputState>,
     pub(crate) page: Page,
     pub(crate) instructions: Entity<TextareaState>,
     pub(crate) key_input: Entity<InputState>,

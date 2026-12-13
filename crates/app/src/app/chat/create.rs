@@ -172,11 +172,7 @@ impl ChatApp {
         let installed = |p: &Provider| self.probes.get(p).is_some_and(|probe| probe.installed);
         CLIS.into_iter()
             .filter(installed)
-            .chain(
-                [Provider::OpenRouter, Provider::DeepSeek]
-                    .into_iter()
-                    .filter(|p| self.key_for(*p).is_some()),
-            )
+            .chain(Provider::ALL.into_iter().filter(|p| p.is_api() && self.api_ready(*p)))
             .filter(|p| Some(*p) != current)
             .collect()
     }

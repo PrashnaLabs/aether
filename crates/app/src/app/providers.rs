@@ -720,6 +720,65 @@ impl ChatApp {
         self.sync_selector(cx);
     }
 
+    /// Saves the local server URL and looks for its models again.
+    pub(crate) fn save_local_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let url = self.local_url_input.read(cx).value().trim().to_string();
+        self.update_settings(cx, |s| s.local_base_url = url);
+        self.probe_providers(&[Provider::Local], window, cx);
+    }
+
+    /// What Settings says about the local server.
+    pub(crate) fn local_status(&self) -> String {
+        let base = self.settings.local_base();
+        match self.probes.get(&Provider::Local) {
+            None => format!("Checking {base}…"),
+            Some(p) if p.installed => {
+                let names: Vec<&str> = p.models.iter().take(4).map(|m| m.id.as_str()).collect();
+                let more = p.models.len().saturating_sub(names.len());
+                let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+                format!("Connected to {base}: {}{more}.", names.join(", "))
+            }
+            Some(_) => format!(
+                "Nothing answered at {base}/models. Start Ollama (ollama serve) or LM Studio's local server, then press Connect."
+            ),
+        }
+    }
+
+    /// Model chat `chat` sends with; a local chat with none picked takes the server's first.
+    pub(crate) fn sending_model(&self, chat: &Chat) -> String {
+        let model = chat.model(&self.settings);
+        if !model.is_empty() || chat.provider != Provider::Local {
+            return model;
+        }
+        self.probes
+            .get(&Provider::Local)
+            .and_then(|p| p.models.first())
+            .map_or_else(String::new, |m| m.id.clone())
+    }
+
+    /// Why API chat `ix` can't send yet; `None` when it can, or isn't an API chat.
+    pub(crate) fn api_blocker(&self, ix: usize) -> Option<String> {
+        let chat = &self.chats[ix];
+        match chat.provider {
+            Provider::OpenRouter | Provider::DeepSeek if self.key_for(chat.provider).is_none() => {
+                Some(super::chat::missing_key(chat.provider))
+            }
+            Provider::Local if self.sending_model(chat).is_empty() => Some(format!(
+                "No local model found at {}. Start Ollama or LM Studio, or change the server in Settings → Direct Chat.",
+                self.settings.local_base()
+            )),
+            _ => None,
+        }
+    }
+
+    /// Whether API `provider` can take a chat: a key, or a local server with models.
+    pub(crate) fn api_ready(&self, provider: Provider) -> bool {
+        match provider {
+            Provider::Local => self.probes.get(&provider).is_some_and(|p| p.installed),
+            p => self.key_for(p).is_some(),
+        }
+    }
+
     /// Key an API provider sends with; CLIs use their own logins.
     pub(crate) fn key_for(&self, provider: Provider) -> Option<&String> {
         match provider {
@@ -833,7 +892,7 @@ pub(super) fn binary_override(settings: &mut Settings, provider: Provider) -> Op
         Provider::Pi => Some(&mut settings.pi_binary),
         Provider::OpenCode => Some(&mut settings.opencode_binary),
         Provider::Antigravity => Some(&mut settings.antigravity_binary),
-        Provider::OpenRouter | Provider::DeepSeek => None,
+        Provider::OpenRouter | Provider::DeepSeek | Provider::Local => None,
     }
 }
 
@@ -940,6 +999,8 @@ fn default_context_limit(provider: Provider, model: &str) -> u64 {
         Provider::OpenCode | Provider::Pi => 200_000,
         // ponytail: DeepSeek reports no window; its API caps V4 requests near here
         Provider::DeepSeek => 128_000,
+        // ponytail: servers don't report it; Ollama and LM Studio default lower, big models go higher
+        Provider::Local => 32_768,
         Provider::OpenRouter if lower.contains("gemini") => 1_000_000,
         Provider::OpenRouter if lower.contains("gpt-4o") => 128_000,
         Provider::OpenRouter => 200_000,

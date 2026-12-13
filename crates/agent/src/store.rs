@@ -555,6 +555,7 @@ fn provider_name(provider: &Provider) -> &'static str {
     match provider {
         Provider::OpenRouter => "openrouter",
         Provider::DeepSeek => "deepseek",
+        Provider::Local => "local",
         Provider::Claude => "claude",
         Provider::Codex => "codex",
         Provider::Pi => "pi",
@@ -568,6 +569,7 @@ fn provider_name(provider: &Provider) -> &'static str {
 fn parse_provider(name: &str) -> Provider {
     match name {
         "deepseek" => Provider::DeepSeek,
+        "local" => Provider::Local,
         "claude" => Provider::Claude,
         "codex" => Provider::Codex,
         "pi" => Provider::Pi,

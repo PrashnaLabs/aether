@@ -450,6 +450,13 @@ static SETTING_CATALOG: &[SettingItem] = &[
         keywords: &["deepseek", "credentials", "token", "authentication", "secure"],
     },
     SettingItem {
+        id: "local-models",
+        tab: SettingsTab::Model,
+        title: "Local models",
+        description: "Chat with models on your own machine through Ollama, LM Studio, llama.cpp or vLLM.",
+        keywords: &["local", "ollama", "lm studio", "llama", "vllm", "offline", "server", "url"],
+    },
+    SettingItem {
         id: "org-enabled",
         tab: SettingsTab::Organization,
         title: "Enable organizations",

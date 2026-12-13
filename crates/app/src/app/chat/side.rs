@@ -85,7 +85,7 @@ impl ChatApp {
     pub(in crate::app) fn ask_btw(&mut self, ix: usize, question: String, cx: &mut Context<Self>) {
         let chat = &self.chats[ix];
         let id = chat.id;
-        let no_key = chat.provider.is_api() && self.key_for(chat.provider).is_none();
+        let blocked = self.api_blocker(ix);
         self.btw_open = true;
         if self.settings.chat_layout != aether_core::ChatLayout::Tabbed {
             self.right_surface = Some(Surface::Btw);
@@ -94,9 +94,9 @@ impl ChatApp {
         thread.turns.push(BtwTurn::new(question.clone()));
         let turn = thread.turns.len() - 1;
         thread.running = true;
-        if no_key {
+        if let Some(why) = blocked {
             let thread = self.btw.get_mut(&id).expect("thread just inserted");
-            thread.turns[turn].error = Some(super::send::missing_key(chat.provider));
+            thread.turns[turn].error = Some(why);
             thread.turns[turn].running = false;
             thread.running = false;
             return cx.notify();

@@ -25,8 +25,9 @@ the agent CLIs you already have installed and signed in to.
 ## Features
 
 - **Every agent in one place.** Chat with Claude Code, Codex, OpenCode, Pi, and
-  Antigravity through their own CLIs, or with any OpenRouter or DeepSeek model
-  directly.
+  Antigravity through their own CLIs, with any OpenRouter or DeepSeek model
+  directly, or with models on your own machine through Ollama, LM Studio, or
+  any OpenAI-compatible server.
   Tool approvals, questions, plans, and subagents show up in one transcript.
 - **Side by side.** Split, float, or detach sessions into their own windows.
   Layouts, drafts, and window positions come back after a restart.
