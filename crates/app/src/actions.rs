@@ -75,6 +75,7 @@ actions!(
         ToggleWatchList,
         NextWaitingChat,
         ReviewNextChange,
+        CheckAgentSetup,
         ToggleSidePanel,
         ToggleSidebar,
         CommitChanges,

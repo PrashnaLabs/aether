@@ -256,6 +256,9 @@ impl Render for ChatApp {
             .on_action(cx.listener(|this, _: &crate::actions::ReviewNextChange, window, cx| {
                 this.review_next(window, cx)
             }))
+            .on_action(cx.listener(|this, _: &crate::actions::CheckAgentSetup, window, cx| {
+                this.check_setup(window, cx)
+            }))
             .on_action(cx.listener(|this, _: &BackToChat, window, cx| {
                 if this.page == Page::Org && this.org.overlay != crate::org::OrgOverlay::None {
                     this.org.overlay = crate::org::OrgOverlay::None;
