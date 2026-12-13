@@ -186,7 +186,7 @@ impl ChatApp {
                 self.jump_to_message(chat, message, window, cx)
             }
             Some(PaletteCommand::CopyChat) => {
-                let md = chat_markdown(&self.chats[self.active]);
+                let md = chat_markdown(&self.chats[self.active], &self.model_prices);
                 cx.write_to_clipboard(ClipboardItem::new_string(md));
             }
             Some(PaletteCommand::ExportChat) => self.export_chat(window, cx),
