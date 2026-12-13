@@ -15,11 +15,11 @@ use crate::skills_view::SkillEditor;
 use crate::suggest::Suggestions;
 use crate::usage_view::{UsageBreakdown, UsageMetric, UsageViewMode};
 use crate::workspace_popover::{GhState, ScriptRuns, WorkspacePopover};
-use aether_agent::usage::PlanUsage;
+use aether_agent::usage::{KeyUsage, PlanUsage};
 use aether_agent::{Agent, Cancel, ExternalAgent, SessionHealth, Store};
 use aether_core::{
-    AccessMode, Ask, Attachment, Message, NoticeKind, Provider, Settings, Skill, SkillSource,
-    ToolCall, Watch, home_dir,
+    AccessMode, Ask, Attachment, KeyFailure, Message, NoticeKind, Provider, Settings, Skill,
+    SkillSource, ToolCall, Watch, home_dir,
 };
 use aether_driver::ProviderProbe;
 use aether_git::{Bases, BranchInfo, Listed, Remote};
@@ -37,6 +37,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::{App, Context, Entity, FocusHandle, SharedString, Subscription, Window, px};
 
+mod api_keys;
+pub(crate) use api_keys::key_hint;
 mod chat;
 mod composer;
 mod control;
@@ -546,11 +548,21 @@ pub(crate) struct ChatApp {
     /// Dollars per token per model, from OpenRouter's model list.
     pub(crate) model_prices: HashMap<String, (f64, f64)>,
     pub(crate) settings: Settings,
-    api_key: Option<String>,
-    pub(crate) key_status: SharedString,
-    deepseek_key: Option<String>,
-    pub(crate) deepseek_key_status: SharedString,
+    /// API keys per provider, in the order they're tried.
+    pub(crate) api_keys: HashMap<Provider, Vec<crate::settings::LoadedKey>>,
+    /// Keys that failed lately, and when: skipped until they're due another try.
+    pub(crate) key_failures: HashMap<(Provider, String), (KeyFailure, i64)>,
+    pub(crate) key_usage: HashMap<(Provider, String), KeyUsage>,
+    pub(crate) key_name_input: Entity<InputState>,
+    pub(crate) deepseek_key_name_input: Entity<InputState>,
     pub(crate) deepseek_key_input: Entity<InputState>,
+    /// The key whose name is being edited.
+    pub(crate) key_rename: Option<(Provider, String)>,
+    pub(crate) key_rename_input: Entity<InputState>,
+    /// The key waiting for its removal to be confirmed.
+    pub(crate) key_remove: Option<(Provider, String)>,
+    /// Why the last add, rename or remove didn't go through.
+    pub(crate) key_error: Option<(Provider, SharedString)>,
     pub(crate) local_url_input: Entity<InputState>,
     pub(crate) page: Page,
     pub(crate) instructions: Entity<TextareaState>,

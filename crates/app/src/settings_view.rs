@@ -1033,66 +1033,35 @@ impl ChatApp {
             }
             SettingsTab::Model => {
                 use gpui_kit::assets::IconName as Lucide;
-                page = page.when(show("api-key"), |page| { page.child(SettingsSection::new("OpenRouter API key").icon(Icon::new(Lucide::KeyRound)).when(show("api-key"), |section| { section.child(div().id("api-key").debug_selector(|| "api-key".into()).child(SettingsRow::new("API key")
-                            .description(
-                                "Stored in your system keychain, never in the settings file.",
-                            )
-                            .stacked()
-                            .control(
-                                v_flex()
-                                    .gap_2()
-                                    .child(
-                                        h_flex()
-                                            .gap_2()
-                                            .child(div().flex_1().child(field(&self.key_input).aria_label("OpenRouter API key")))
-                                            .child(
-                                                aether_ui::button("save-key")
-                                                    .primary()
-                                                    .small()
-                                                    .label("Save")
-                                                    .on_click(cx.listener(
-                                                        |this, _, window, cx| {
-                                                            this.save_key(aether_core::Provider::OpenRouter, window, cx)
-                                                        },
-                                                    )),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(muted)
-                                            .child(self.key_status.clone()),
-                                    ),
-                            ))) })) });
+                const KEYS_HINT: &str = "Tried in this order: when a key runs out of credit, is rate limited or is rejected, the next one takes over. Kept in your system keychain, never in the settings file.";
+                page = page.when(show("api-key"), |page| {
+                    page.child(
+                        SettingsSection::new("OpenRouter API keys")
+                            .icon(Icon::new(Lucide::KeyRound))
+                            .child(div().id("api-key").debug_selector(|| "api-key".into()).child(
+                                SettingsRow::new("Keys").description(KEYS_HINT).stacked().control(
+                                    self.api_keys_rows(aether_core::Provider::OpenRouter, cx),
+                                ),
+                            )),
+                    )
+                });
                 page = page.when(show("deepseek-api-key"), |page| {
                     page.child(
-                        SettingsSection::new("DeepSeek API key")
+                        SettingsSection::new("DeepSeek API keys")
                             .icon(aether_ui::provider_icon(aether_core::Provider::DeepSeek))
                             .child(
-                                div().id("deepseek-api-key").debug_selector(|| "deepseek-api-key".into()).child(
-                                    SettingsRow::new("API key")
-                                        .description("Lets DeepSeek chats run. Stored in your system keychain, never in the settings file.")
-                                        .stacked()
-                                        .control(
-                                            v_flex()
-                                                .gap_2()
-                                                .child(
-                                                    h_flex()
-                                                        .gap_2()
-                                                        .child(div().flex_1().child(field(&self.deepseek_key_input).aria_label("DeepSeek API key")))
-                                                        .child(
-                                                            aether_ui::button("save-deepseek-key")
-                                                                .primary()
-                                                                .small()
-                                                                .label("Save")
-                                                                .on_click(cx.listener(|this, _, window, cx| {
-                                                                    this.save_key(aether_core::Provider::DeepSeek, window, cx)
-                                                                })),
-                                                        ),
-                                                )
-                                                .child(div().text_xs().text_color(muted).child(self.deepseek_key_status.clone())),
-                                        ),
-                                ),
+                                div()
+                                    .id("deepseek-api-key")
+                                    .debug_selector(|| "deepseek-api-key".into())
+                                    .child(
+                                        SettingsRow::new("Keys")
+                                            .description(KEYS_HINT)
+                                            .stacked()
+                                            .control(self.api_keys_rows(
+                                                aether_core::Provider::DeepSeek,
+                                                cx,
+                                            )),
+                                    ),
                             ),
                     )
                 });
@@ -1668,6 +1637,222 @@ impl ChatApp {
             }
         }
         page
+    }
+
+    /// An API provider's keys in the order they're tried, then a row to add another.
+    fn api_keys_rows(
+        &self,
+        provider: aether_core::Provider,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        use crate::app::key_hint;
+        use gpui_kit::assets::IconName as Lucide;
+        let (fg, muted) = (cx.theme().foreground, cx.theme().muted_foreground);
+        let slug = provider.key();
+        let keys = self.keys(provider).to_vec();
+        let saved = keys.iter().filter(|k| k.keychain.is_some()).count();
+        let (name_input, key_input, site, aria) = match provider {
+            aether_core::Provider::DeepSeek => (
+                &self.deepseek_key_name_input,
+                &self.deepseek_key_input,
+                "platform.deepseek.com/api_keys",
+                "DeepSeek API key",
+            ),
+            _ => {
+                (&self.key_name_input, &self.key_input, "openrouter.ai/keys", "OpenRouter API key")
+            }
+        };
+        let icon = |id: String, icon: Lucide, tip: &'static str| {
+            aether_ui::button(SharedString::from(id))
+                .ghost()
+                .xsmall()
+                .icon(icon)
+                .tooltip(tip)
+                .accessibility_label(tip)
+        };
+        let rows: Vec<_> = keys
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                let (state, ok) = self.key_state_label(provider, &k.name);
+                let usage = self.key_usage.get(&(provider, k.name.clone())).map(|u| u.summary());
+                let renaming =
+                    self.key_rename.as_ref().is_some_and(|(p, n)| *p == provider && *n == k.name);
+                let removing =
+                    self.key_remove.as_ref().is_some_and(|(p, n)| *p == provider && *n == k.name);
+                let name = k.name.clone();
+                let id = |what: &str| format!("key-{slug}-{what}-{i}");
+                let label = if renaming {
+                    div()
+                        .flex_1()
+                        .child(field(&self.key_rename_input).aria_label("Key name"))
+                        .into_any_element()
+                } else {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .text_color(fg)
+                        .child(name.clone())
+                        .into_any_element()
+                };
+                let controls =
+                    if k.keychain.is_none() {
+                        vec![
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child("From environment")
+                                .into_any_element(),
+                        ]
+                    } else if renaming {
+                        vec![
+                            icon(id("save"), Lucide::Check, "Save name")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.finish_key_rename(window, cx)
+                                }))
+                                .into_any_element(),
+                        ]
+                    } else {
+                        let (up, down, edit, remove) =
+                            (name.clone(), name.clone(), name.clone(), name.clone());
+                        vec![
+                            icon(id("up"), Lucide::ArrowUp, "Move up")
+                                .disabled(i == 0)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.move_key(provider, &up, true, window, cx)
+                                }))
+                                .into_any_element(),
+                            icon(id("down"), Lucide::ArrowDown, "Move down")
+                                .disabled(i + 1 >= saved)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.move_key(provider, &down, false, window, cx)
+                                }))
+                                .into_any_element(),
+                            icon(id("rename"), Lucide::Pencil, "Rename")
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.start_key_rename(provider, edit.clone(), window, cx)
+                                }))
+                                .into_any_element(),
+                            icon(id("remove"), Lucide::Trash, "Remove")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.ask_remove_key(provider, remove.clone(), cx)
+                                }))
+                                .into_any_element(),
+                        ]
+                    };
+                v_flex()
+                    .id(SharedString::from(id("row")))
+                    .debug_selector(move || format!("key-{slug}-{i}"))
+                    .gap(px(2.))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .child(
+                                div()
+                                    .w(px(16.))
+                                    .flex_none()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child(format!("{}", i + 1)),
+                            )
+                            .child(label)
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child(key_hint(&k.secret)),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_xs()
+                                    .text_color(if ok {
+                                        muted
+                                    } else {
+                                        aether_ui::theme::warning_text(cx)
+                                    })
+                                    .child(state),
+                            )
+                            .children(controls),
+                    )
+                    .children(
+                        usage
+                            .filter(|u| !u.is_empty())
+                            .map(|u| div().pl(px(24.)).text_xs().text_color(muted).child(u)),
+                    )
+                    .when(removing, |row| {
+                        row.child(
+                            h_flex()
+                                .pl(px(24.))
+                                .gap_2()
+                                .items_center()
+                                .child(div().text_xs().text_color(fg).child(format!(
+                                    "Remove \"{name}\" and delete it from the keychain?"
+                                )))
+                                .child(
+                                    aether_ui::button(SharedString::from(id("confirm")))
+                                        .danger()
+                                        .xsmall()
+                                        .label("Remove")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.confirm_remove_key(window, cx)
+                                        })),
+                                )
+                                .child(
+                                    aether_ui::button(SharedString::from(id("cancel")))
+                                        .ghost()
+                                        .xsmall()
+                                        .label("Cancel")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.key_remove = None;
+                                            cx.notify();
+                                        })),
+                                ),
+                        )
+                    })
+                    .into_any_element()
+            })
+            .collect();
+        v_flex()
+            .gap_2()
+            .children(rows)
+            .when(keys.is_empty(), |list| {
+                list.child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(format!("No key yet. Create one at {site}.")),
+                )
+            })
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .w(px(140.))
+                            .flex_none()
+                            .child(field(name_input).aria_label("Key name")),
+                    )
+                    .child(div().flex_1().child(field(key_input).aria_label(aria)))
+                    .child(
+                        aether_ui::button(SharedString::from(format!("add-key-{slug}")))
+                            .primary()
+                            .small()
+                            .label("Add")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.add_key(provider, window, cx)
+                            })),
+                    ),
+            )
+            .children(
+                self.key_error_for(provider).map(|e| {
+                    div().text_xs().text_color(aether_ui::theme::danger_text(cx)).child(e)
+                }),
+            )
     }
 
     fn org_layout_row(&self, cx: &mut Context<Self>) -> impl IntoElement {

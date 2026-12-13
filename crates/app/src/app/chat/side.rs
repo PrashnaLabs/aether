@@ -171,7 +171,7 @@ impl ChatApp {
             .and_then(|t| t.turns.get(turn))
             .map(|t| t.question.clone())
             .unwrap_or_default();
-        let api_key = self.key_for(chat.provider).cloned().unwrap_or_default();
+        let keys = self.keys_for(chat.provider);
         let Reply { mut updates, cancel } = self.agent.send(
             &key,
             if chat.provider.is_api() {
@@ -184,7 +184,7 @@ impl ChatApp {
             },
             Vec::new(),
             &settings,
-            &api_key,
+            &keys,
             Vec::new(),
             &[],
             &session,
@@ -206,6 +206,12 @@ impl ChatApp {
     }
 
     fn apply_btw(&mut self, id: i64, turn: usize, update: Update, cx: &mut Context<Self>) {
+        if let Update::KeyFailed { name, failure } = update {
+            if let Some(ix) = self.chat_ix(id) {
+                self.mark_key_failed(self.chats[ix].provider, name, failure, cx);
+            }
+            return;
+        }
         let Some(t) = self.btw.get_mut(&id).and_then(|thread| thread.turns.get_mut(turn)) else {
             return;
         };

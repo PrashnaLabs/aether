@@ -1,6 +1,7 @@
 mod agent;
 mod events;
 mod external;
+mod failover;
 mod gate;
 pub mod handoff;
 pub mod inventory;

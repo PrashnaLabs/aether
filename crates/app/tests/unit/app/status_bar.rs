@@ -224,10 +224,11 @@ fn seed(app: &mut ChatApp) {
 }
 
 fn openrouter() -> aether_agent::usage::PlanUsage {
-    aether_agent::usage::PlanUsage::parse_openrouter(
-        r#"{"data":{"total_credits":12.34,"total_usage":1.5}}"#,
+    aether_agent::usage::KeyUsage::parse_openrouter(
+        r#"{"data":{"usage":1.5,"usage_daily":0.5,"limit_remaining":12.34}}"#,
     )
     .unwrap()
+    .plan_usage("Personal".into())
 }
 
 fn seed_all(app: &mut ChatApp) {
@@ -591,8 +592,8 @@ fn usage_strip_and_rows_work_from_the_keyboard(cx: &mut TestAppContext) {
             app.read(cx).usage_pop.rows.iter().position(|row| row.is_focused(window))
         })
     };
-    // rows: claude 0, antigravity 2, details 5 (after 5 providers); claude (66%) then agy (1%)
-    for (key, want) in [("down", 0), ("down", 2), ("down", 5), ("down", 5), ("up", 2)] {
+    // rows: claude 0, antigravity 2, details 6 (after 6 providers); claude (66%) then agy (1%)
+    for (key, want) in [("down", 0), ("down", 2), ("down", 6), ("down", 6), ("up", 2)] {
         visual.simulate_keystrokes(key);
         draw(&mut visual, &app, seed);
         assert_eq!(focused(&mut visual), Some(want), "{key}");

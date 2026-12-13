@@ -21,7 +21,7 @@ pub use request::{
     Question, Request, RequestStatus, When, field_label, field_visible, form_answer,
 };
 pub use settings::{
-    AccessMode, Appearance, ChatDetail, ChatLayout, CornerStyle, DEEPSEEK_DEFAULT_MODEL,
+    AccessMode, ApiKey, Appearance, ChatDetail, ChatLayout, CornerStyle, DEEPSEEK_DEFAULT_MODEL,
     DateFormat, FooterChips, IconPack, LOCAL_DEFAULT_URL, NotesEditor, NotesSettings,
     NotifyDelivery, NotifySound, OrgHire, OrgLayout, ProjectScript, Provider, Reasoning, Settings,
     SidebarGrouping, SidebarOrdering, SidebarStyle, THEME_FAMILIES, TerminalCursor, TerminalTheme,
@@ -365,6 +365,29 @@ pub enum Update {
     Mode(AccessMode),
     /// Request `id` was answered, cancelled or timed out on the CLI side.
     AskResolved(u64),
+    /// The API key named `name` failed this way; the run moved on to the next key, if any.
+    KeyFailed {
+        name: String,
+        failure: KeyFailure,
+    },
+}
+
+/// Why an API key stopped being usable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum KeyFailure {
+    OutOfCredit,
+    RateLimited,
+    Rejected,
+}
+
+impl KeyFailure {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::OutOfCredit => "Out of credit",
+            Self::RateLimited => "Rate limited",
+            Self::Rejected => "Key rejected",
+        }
+    }
 }
 
 /// Index of the message an update belongs to: background tool results and
@@ -743,6 +766,7 @@ impl Message {
             | Update::Session(_)
             | Update::Wake
             | Update::SteerRefused(_)
+            | Update::KeyFailed { .. }
             | Update::Accepted => {}
             Update::Tool(call) => {
                 let id = call.id.clone();

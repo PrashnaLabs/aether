@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
 use crate::agents_view::externally_locked;
-use crate::settings::{self, KeySource};
+use crate::settings;
 use aether_agent::ModelInfo;
 use aether_agent::usage::{
     PlanUsage, fetch_antigravity_plan_usage, fetch_claude_plan_usage, fetch_codex_plan_usage,
-    fetch_opencode_plan_usage, fetch_openrouter_plan_usage, forget_claude_credentials,
-    read_claude_credentials, read_codex_token, read_openrouter_key,
+    fetch_opencode_plan_usage, forget_claude_credentials, read_claude_credentials,
+    read_codex_token,
 };
 use aether_core::{Appearance, CornerStyle, Provider, Role, Settings, Skill, effort_levels};
 use aether_driver::{CliModel, ProviderProbe, catalog::provider_label};
@@ -110,20 +110,7 @@ impl ChatApp {
                 })
                 .detach();
             }
-            Provider::OpenRouter => {
-                cx.spawn(async move |this, cx| {
-                    let usage = bg
-                        .spawn(async move { fetch_openrouter_plan_usage(&read_openrouter_key()?) })
-                        .await;
-                    if let Some(usage) = usage {
-                        let _ = this.update(cx, |this, cx| {
-                            this.store_plan_usage(Provider::OpenRouter, usage);
-                            cx.notify();
-                        });
-                    }
-                })
-                .detach();
-            }
+            Provider::OpenRouter | Provider::DeepSeek => self.refresh_key_usage(provider, cx),
             Provider::OpenCode => {
                 cx.spawn(async move |this, cx| {
                     let usage = bg.spawn(async move { fetch_opencode_plan_usage() }).await;
@@ -140,7 +127,7 @@ impl ChatApp {
         }
     }
 
-    fn store_plan_usage(&mut self, provider: Provider, usage: PlanUsage) {
+    pub(super) fn store_plan_usage(&mut self, provider: Provider, usage: PlanUsage) {
         self.plan_usage_at.insert(provider, chrono::Utc::now().timestamp_millis());
         self.provider_plan_usages.insert(provider, usage);
     }
@@ -163,7 +150,7 @@ impl ChatApp {
 
     pub(super) fn refresh_stale_usage(&mut self, cx: &mut Context<Self>) {
         let newest = self.plan_usage_at.values().max().copied();
-        let configured = self.api_key.is_some()
+        let configured = self.api_keys.values().any(|keys| !keys.is_empty())
             || [Provider::Claude, Provider::Codex, Provider::Antigravity, Provider::OpenCode]
                 .iter()
                 .any(|p| self.probes.get(p).is_some_and(|probe| probe.installed));
@@ -191,6 +178,7 @@ impl ChatApp {
             Provider::Codex,
             Provider::Antigravity,
             Provider::OpenRouter,
+            Provider::DeepSeek,
             Provider::OpenCode,
         ] {
             self.refresh_provider_usage(p, cx);
@@ -198,7 +186,8 @@ impl ChatApp {
     }
 
     pub(super) fn load_models(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let models = self.agent.list_models(self.api_key.as_deref().unwrap_or_default());
+        let key = self.key_for(Provider::OpenRouter).cloned().unwrap_or_default();
+        let models = self.agent.list_models(&key);
         cx.spawn_in(window, async move |this, cx| {
             let models = models.await;
             if models.is_empty() {
@@ -666,60 +655,6 @@ impl ChatApp {
         self.update_settings(cx, |s| s.font_size = size);
     }
 
-    /// Saves the key typed for an API provider and starts using it.
-    pub(crate) fn save_key(
-        &mut self,
-        provider: Provider,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let input = match provider {
-            Provider::DeepSeek => self.deepseek_key_input.clone(),
-            _ => self.key_input.clone(),
-        };
-        let key = input.read(cx).value().trim().to_string();
-        if key.is_empty() {
-            return;
-        }
-        let status = match settings::store_api_key(provider, &key) {
-            Ok(()) => key_status(provider, Some((&key, KeySource::Keychain))),
-            Err(e) => format!(
-                "Couldn't save to the system keychain ({e}). Using it for this session only."
-            )
-            .into(),
-        };
-        input.update(cx, |input, cx| input.clean(window, cx));
-        match provider {
-            Provider::DeepSeek => {
-                self.deepseek_key_status = status;
-                self.set_deepseek_key(key, window, cx);
-            }
-            _ => {
-                self.key_status = status;
-                self.api_key = Some(key);
-                self.key_input.update(cx, |input, cx| {
-                    input.set_placeholder("Paste a new key to replace the current one", window, cx);
-                });
-                self.load_models(window, cx);
-            }
-        }
-        cx.notify();
-    }
-
-    pub(super) fn set_deepseek_key(
-        &mut self,
-        key: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.deepseek_key = Some(key);
-        self.probes.insert(Provider::DeepSeek, deepseek_probe(true));
-        self.deepseek_key_input.update(cx, |input, cx| {
-            input.set_placeholder("Paste a new key to replace the current one", window, cx);
-        });
-        self.sync_selector(cx);
-    }
-
     /// Saves the local server URL and looks for its models again.
     pub(crate) fn save_local_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let url = self.local_url_input.read(cx).value().trim().to_string();
@@ -779,12 +714,9 @@ impl ChatApp {
         }
     }
 
-    /// Key an API provider sends with; CLIs use their own logins.
+    /// Key a new run of an API provider starts with; CLIs use their own logins.
     pub(crate) fn key_for(&self, provider: Provider) -> Option<&String> {
-        match provider {
-            Provider::DeepSeek => self.deepseek_key.as_ref(),
-            _ => self.api_key.as_ref(),
-        }
+        self.active_key(provider).map(|k| &k.secret)
     }
 
     pub(crate) fn model_prices_snapshot(&self) -> HashMap<String, (f64, f64)> {
@@ -843,36 +775,6 @@ impl ChatApp {
             .filter(|skill| self.settings.skills.get(&skill.id()) != Some(&false))
             .collect()
     }
-}
-
-pub(super) fn key_status(provider: Provider, key: Option<(&str, KeySource)>) -> SharedString {
-    let var = settings::key_names(provider).1;
-    let site = match provider {
-        Provider::DeepSeek => "platform.deepseek.com/api_keys",
-        _ => "openrouter.ai/keys",
-    };
-    match key {
-        Some((key, KeySource::Keychain)) => {
-            format!("Saved in your system keychain{}.", key_hint(key)).into()
-        }
-        Some((key, KeySource::Env)) => format!(
-            "Using {var}{} from the environment. Save one here to keep it in your keychain.",
-            key_hint(key)
-        )
-        .into(),
-        None => format!("No key yet. Create one at {site}.").into(),
-    }
-}
-
-/// The key's last four characters, enough to match it against the provider's key list.
-/// Short keys get no hint, so the hint never gives away most of a key.
-fn key_hint(key: &str) -> String {
-    let chars: Vec<char> = key.chars().collect();
-    if chars.len() < 12 {
-        return String::new();
-    }
-    let tail: String = chars[chars.len() - 4..].iter().collect();
-    format!(" (ends in {tail})")
 }
 
 /// DeepSeek has no CLI to probe: its models are fixed and a key is what makes it usable.

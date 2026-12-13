@@ -206,3 +206,33 @@ fn best_provider_still_picks_when_all_exhausted() {
     let a = plan(&[0.0]);
     assert_eq!(best_provider([(Provider::Claude, &a, 0)]), Some((Provider::Claude, 0.0)));
 }
+
+#[test]
+fn openrouter_key_usage_reads_spend_and_the_keys_own_limit() {
+    let json = r#"{"data":{"usage":25.5,"usage_daily":0.42,"usage_weekly":5.6,
+        "usage_monthly":3.1,"limit":100,"limit_remaining":12}}"#;
+    let u = KeyUsage::parse_openrouter(json).unwrap();
+    assert_eq!(u.summary(), "$0.42 today · $3.10 this month · $12.00 left");
+    let card = u.plan_usage("Personal · key 1 of 2".into());
+    assert_eq!(card.limits[0].reset_label, "$12.00 left");
+    assert_eq!(card.limits.len(), 5);
+    // no limit on the key: nothing is "left", spend still shows
+    let unlimited =
+        r#"{"data":{"usage":1,"usage_daily":0,"usage_monthly":1,"limit_remaining":null}}"#;
+    let u = KeyUsage::parse_openrouter(unlimited).unwrap();
+    assert_eq!(u.left, None);
+    assert_eq!(u.summary(), "$0.00 today · $1.00 this month");
+}
+
+#[test]
+fn deepseek_balance_prefers_usd_and_reads_availability() {
+    let json = r#"{"is_available":true,"balance_infos":[
+        {"currency":"CNY","total_balance":"110.00"},{"currency":"USD","total_balance":"15.50"}]}"#;
+    let u = KeyUsage::parse_deepseek(json).unwrap();
+    assert_eq!((u.left, u.available, u.currency), (Some(15.5), Some(true), "$"));
+    assert_eq!(u.summary(), "$15.50 left");
+    let cny =
+        r#"{"is_available":false,"balance_infos":[{"currency":"CNY","total_balance":"0.00"}]}"#;
+    let u = KeyUsage::parse_deepseek(cny).unwrap();
+    assert_eq!((u.summary().as_str(), u.available), ("¥0.00 left", Some(false)));
+}

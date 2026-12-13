@@ -943,3 +943,71 @@ fn every_settings_tab_is_in_the_sidebar() {
         SETTINGS_GROUPS.iter().flat_map(|(_, tabs)| tabs.iter().copied()).collect();
     assert_eq!(listed, SettingsTab::ALL);
 }
+
+#[gpui_kit::test]
+fn api_keys_list_in_order_with_state_usage_and_reorder(cx: &mut gpui_kit::TestAppContext) {
+    use crate::settings::LoadedKey;
+    use aether_core::{ApiKey, KeyFailure, Provider};
+    let saved = |name: &str| ApiKey {
+        provider: Provider::OpenRouter,
+        name: name.into(),
+        keychain: format!("acct-{name}"),
+    };
+    let settings =
+        Settings { api_keys: vec![saved("Personal"), saved("Work")], ..Settings::default() };
+    let window = settings_window_with(settings, cx);
+    let app = window.root(cx).unwrap();
+    let mut visual = gpui_kit::VisualTestContext::from_window(*window, cx);
+    let loaded = |name: &str, keychain: Option<String>| LoadedKey {
+        name: name.into(),
+        secret: format!("sk-or-v1-0000000000{name}"),
+        keychain,
+    };
+    visual.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.api_keys.insert(
+                Provider::OpenRouter,
+                vec![
+                    loaded("Personal", Some("acct-Personal".into())),
+                    loaded("Work", Some("acct-Work".into())),
+                    loaded("Environment", None),
+                ],
+            );
+            app.key_failures.insert(
+                (Provider::OpenRouter, "Personal".into()),
+                (KeyFailure::OutOfCredit, crate::app::now_ms()),
+            );
+            app.key_usage.insert(
+                (Provider::OpenRouter, "Work".into()),
+                aether_agent::usage::KeyUsage::parse_openrouter(
+                    r#"{"data":{"usage_daily":0.42,"usage_monthly":3.1,"limit_remaining":12}}"#,
+                )
+                .unwrap(),
+            );
+            app.settings_tab = SettingsTab::Model;
+            cx.notify();
+        });
+        let _ = window.draw(cx);
+    });
+    settle(&mut visual);
+    for row in ["key-openrouter-0", "key-openrouter-1", "key-openrouter-2"] {
+        assert!(visual.debug_bounds(row).is_some(), "{row}");
+    }
+    visual.read(|cx| {
+        let app = app.read(cx);
+        // Personal is out of credit, so Work is the key new chats send with
+        assert_eq!(app.key_state_label(Provider::OpenRouter, "Personal"), ("Out of credit", false));
+        assert_eq!(app.key_state_label(Provider::OpenRouter, "Work"), ("Active", true));
+        assert_eq!(app.keys_for(Provider::OpenRouter)[0].0, "Work");
+    });
+    visual.update(|window, cx| {
+        app.update(cx, |app, cx| app.move_key(Provider::OpenRouter, "Work", true, window, cx));
+    });
+    visual.read(|cx| {
+        let app = app.read(cx);
+        let order: Vec<&str> =
+            app.keys(Provider::OpenRouter).iter().map(|k| k.name.as_str()).collect();
+        assert_eq!(order, ["Work", "Personal", "Environment"], "the environment's key stays last");
+        assert_eq!(app.settings.api_keys[0].name, "Work");
+    });
+}
