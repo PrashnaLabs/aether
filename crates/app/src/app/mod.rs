@@ -46,6 +46,7 @@ mod links;
 mod new;
 pub(crate) mod orchestrate;
 mod race;
+mod setup;
 pub(crate) use race::{KEPT, RACE, racer_summary};
 pub(crate) mod providers;
 mod render;
@@ -643,6 +644,8 @@ pub(crate) struct ChatApp {
     quotes: HashMap<i64, SharedString>,
     /// After-turn checks in flight, by chat id.
     pub(crate) checks: HashMap<i64, chat::RunningChecks>,
+    /// The agent setup card was asked for from the palette.
+    pub(crate) setup_open: bool,
     /// In-memory `/btw` thread per chat id; one thread, many follow-ups; never saved.
     pub(crate) btw: HashMap<i64, chat::BtwThread>,
     /// Whether the BTW panel shows (right sidebar in Tabbed, a tab otherwise).

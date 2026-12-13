@@ -623,6 +623,20 @@ impl ChatApp {
                         None,
                     ),
                     (
+                        item("Check agent setup")
+                            .icon(gpui_kit::assets::IconName::ListChecks)
+                            .keywords([
+                                "install",
+                                "cli",
+                                "onboarding",
+                                "sign in",
+                                "agents",
+                                "doctor",
+                            ])
+                            .action(Box::new(crate::actions::CheckAgentSetup)),
+                        None,
+                    ),
+                    (
                         item("Review next change")
                             .icon(gpui_kit::assets::IconName::FileDiff)
                             .keywords(["review", "diff", "changes", "queue", "agent"])

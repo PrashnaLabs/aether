@@ -1053,6 +1053,9 @@ pub struct Settings {
     /// Whether to display seconds in the status bar clock.
     #[serde(default)]
     pub status_bar_show_seconds: bool,
+    /// The user dismissed the start screen's agent setup card.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup_seen: bool,
     /// Bottom bar entries the user hid; CPU, memory and clock start hidden.
     #[serde(default = "default_bottom_bar_hidden")]
     pub bottom_bar_hidden: Vec<String>,
@@ -1302,6 +1305,7 @@ impl Default for Settings {
             status_bar_time_format: TimeFormat::default(),
             status_bar_date_format: DateFormat::default(),
             status_bar_show_seconds: false,
+            setup_seen: false,
             bottom_bar_hidden: default_bottom_bar_hidden(),
             bottom_bar_hidden_agents: default_bottom_bar_hidden_agents(),
             accounts: Vec::new(),
