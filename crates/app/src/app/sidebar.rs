@@ -224,7 +224,7 @@ impl ChatApp {
             self.chats
                 .iter()
                 .enumerate()
-                .filter(|(_, c)| !c.archived && c.provider != Provider::OpenRouter)
+                .filter(|(_, c)| !c.archived && !c.provider.is_api())
                 .map(|(ix, c)| (ix, project_dir(c, root), c.activity()))
                 .collect(),
         );
@@ -319,7 +319,7 @@ impl ChatApp {
             .filter_map(|(ix, chat)| {
                 let state = agent_state(chat, live.contains(&chat.id.to_string()))?;
                 let mut detail = chat.provider.label().to_string();
-                if chat.provider != Provider::OpenRouter && !chat.cwd.is_empty() {
+                if !chat.provider.is_api() && !chat.cwd.is_empty() {
                     let project = project_dir(chat, &self.settings.workspace_root);
                     detail = format!("{detail} · {}", folder_label(&project.display().to_string()));
                 }
@@ -1289,7 +1289,7 @@ impl ChatApp {
     /// (folder elsewhere), age or how long the turn has run, and model.
     fn chat_line(&self, ix: usize, in_project: bool, now: i64) -> Option<ChatLine> {
         let chat = &self.chats[ix];
-        if chat.provider == Provider::OpenRouter {
+        if chat.provider.is_api() {
             return None;
         }
         let folder = chat_cwd(chat, &self.settings.workspace_root);
@@ -1528,7 +1528,7 @@ impl ChatApp {
     /// A removed project comes back once one of its chats is used again.
     pub(super) fn unhide_project(&mut self, ix: usize) {
         let chat = &self.chats[ix];
-        if chat.provider == Provider::OpenRouter {
+        if chat.provider.is_api() {
             return;
         }
         let folder = project_dir(chat, &self.settings.workspace_root);
@@ -1552,7 +1552,7 @@ impl ChatApp {
             None => self
                 .chats
                 .iter()
-                .filter(|c| !c.archived && c.provider != Provider::OpenRouter)
+                .filter(|c| !c.archived && !c.provider.is_api())
                 .flat_map(|c| [chat_cwd(c, root), project_dir(c, root)])
                 .filter(|f| {
                     !projects::listed(&self.settings.hidden_projects, f)

@@ -334,11 +334,19 @@ impl Reasoning {
     }
 }
 
+/// Ollama's OpenAI-compatible endpoint, the most common local server.
+pub const LOCAL_DEFAULT_URL: &str = "http://localhost:11434/v1";
+
+/// What a DeepSeek chat sends when none was picked; the API's own name for V4 Flash.
+pub const DEEPSEEK_DEFAULT_MODEL: &str = "deepseek-flash";
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
     #[default]
     OpenRouter,
+    DeepSeek,
+    Local,
     Claude,
     Codex,
     Pi,
@@ -348,13 +356,28 @@ pub enum Provider {
 }
 
 impl Provider {
-    pub const ALL: [Self; 6] =
-        [Self::OpenRouter, Self::Claude, Self::Codex, Self::Pi, Self::OpenCode, Self::Antigravity];
+    pub const ALL: [Self; 8] = [
+        Self::OpenRouter,
+        Self::DeepSeek,
+        Self::Local,
+        Self::Claude,
+        Self::Codex,
+        Self::Pi,
+        Self::OpenCode,
+        Self::Antigravity,
+    ];
+
+    /// Runs in aether's own agent loop against a model API, not through a CLI.
+    pub fn is_api(self) -> bool {
+        matches!(self, Self::OpenRouter | Self::DeepSeek | Self::Local)
+    }
 
     /// Saved name, also the `Settings.provider_models` key.
     pub fn key(self) -> &'static str {
         match self {
             Self::OpenRouter => "openrouter",
+            Self::DeepSeek => "deepseek",
+            Self::Local => "local",
             Self::Claude => "claude",
             Self::Codex => "codex",
             Self::Pi => "pi",
@@ -366,6 +389,8 @@ impl Provider {
     pub fn label(self) -> &'static str {
         match self {
             Self::OpenRouter => "OpenRouter",
+            Self::DeepSeek => "DeepSeek",
+            Self::Local => "Local models",
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
             Self::Pi => "Pi",
@@ -377,6 +402,8 @@ impl Provider {
     pub fn short_label(self) -> Option<&'static str> {
         match self {
             Self::OpenRouter => None,
+            Self::DeepSeek => Some("DeepSeek"),
+            Self::Local => Some("Local"),
             Self::Claude => Some("Claude"),
             Self::Codex => Some("Codex"),
             Self::OpenCode => Some("OpenCode"),
@@ -423,7 +450,7 @@ impl AccessMode {
     /// Modes `provider` can enforce, safest first; the first is a new chat's default.
     pub fn for_provider(provider: Provider) -> &'static [Self] {
         match provider {
-            Provider::OpenRouter => &[],
+            Provider::OpenRouter | Provider::DeepSeek | Provider::Local => &[],
             Provider::Pi => &[Self::ReadOnly, Self::Full],
             Provider::Claude => &[Self::Ask, Self::AutoEdit, Self::Auto, Self::Full],
             Provider::OpenCode => &[Self::Ask, Self::AutoEdit, Self::Full],
@@ -440,7 +467,7 @@ pub fn effort_levels(provider: Provider) -> &'static [&'static str] {
         Provider::Pi => &["off", "minimal", "low", "medium", "high", "xhigh", "max"],
         Provider::Antigravity => &["low", "medium", "high", "xhigh", "max"],
         Provider::Codex => &["low", "medium", "high", "xhigh", "max"],
-        Provider::OpenRouter | Provider::OpenCode => &[],
+        Provider::OpenRouter | Provider::DeepSeek | Provider::Local | Provider::OpenCode => &[],
     }
 }
 
@@ -475,8 +502,8 @@ impl FooterChips {
         Self {
             effort: !effort_levels(provider).is_empty(),
             access: !AccessMode::for_provider(provider).is_empty(),
-            folder: provider != Provider::OpenRouter,
-            toggles: provider == Provider::OpenRouter,
+            folder: !provider.is_api(),
+            toggles: provider.is_api(),
         }
     }
 }
@@ -923,6 +950,9 @@ pub struct Settings {
     pub provider: Option<Provider>,
     #[serde(default)]
     pub provider_models: BTreeMap<String, String>,
+    /// OpenAI-compatible server Local chats use; empty means Ollama's default.
+    #[serde(default)]
+    pub local_base_url: String,
     /// Default access mode for new chats, keyed by provider.
     pub provider_access: BTreeMap<String, AccessMode>,
     #[serde(default)]
@@ -1124,6 +1154,33 @@ impl Settings {
         self.provider.unwrap_or_default()
     }
 
+    /// Model aether's own loop sends for an API provider.
+    pub fn api_model(&self, provider: Provider) -> String {
+        match provider {
+            Provider::DeepSeek => self
+                .provider_models
+                .get(provider.key())
+                .filter(|m| !m.is_empty())
+                .cloned()
+                .unwrap_or_else(|| DEEPSEEK_DEFAULT_MODEL.into()),
+            Provider::Local => {
+                self.provider_models.get(provider.key()).cloned().unwrap_or_default()
+            }
+            _ => self.model.clone(),
+        }
+    }
+
+    /// Base URL of the local OpenAI-compatible server; a bare `host:port` gets `/v1`.
+    pub fn local_base(&self) -> String {
+        let url = self.local_base_url.trim().trim_end_matches('/');
+        if url.is_empty() {
+            return LOCAL_DEFAULT_URL.into();
+        }
+        let url = if url.contains("://") { url.to_string() } else { format!("http://{url}") };
+        let has_path = url.split_once("://").is_some_and(|(_, rest)| rest.contains('/'));
+        if has_path { url } else { format!("{url}/v1") }
+    }
+
     pub fn default_access(&self, provider: Provider) -> AccessMode {
         let modes = AccessMode::for_provider(provider);
         self.provider_access
@@ -1203,6 +1260,7 @@ impl Default for Settings {
             plan_mode: false,
             provider: None,
             provider_models: BTreeMap::new(),
+            local_base_url: String::new(),
             provider_access: BTreeMap::new(),
             claude_binary: String::new(),
             codex_binary: String::new(),

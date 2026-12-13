@@ -215,9 +215,10 @@ impl ChatApp {
                     .small()
                     .icon(IconName::RefreshCw)
                     .label("Refresh")
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.probe_providers(&CLIS, window, cx)),
-                    ))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.probe_providers(&CLIS, window, cx);
+                        this.probe_providers(&[aether_core::Provider::Local], window, cx);
+                    })))
                 .into_any_element(),
             ),
             SettingsTab::Worktrees => Some(
@@ -1051,7 +1052,7 @@ impl ChatApp {
                                                     .label("Save")
                                                     .on_click(cx.listener(
                                                         |this, _, window, cx| {
-                                                            this.save_key(window, cx)
+                                                            this.save_key(aether_core::Provider::OpenRouter, window, cx)
                                                         },
                                                     )),
                                             ),
@@ -1063,6 +1064,70 @@ impl ChatApp {
                                             .child(self.key_status.clone()),
                                     ),
                             ))) })) });
+                page = page.when(show("deepseek-api-key"), |page| {
+                    page.child(
+                        SettingsSection::new("DeepSeek API key")
+                            .icon(aether_ui::provider_icon(aether_core::Provider::DeepSeek))
+                            .child(
+                                div().id("deepseek-api-key").debug_selector(|| "deepseek-api-key".into()).child(
+                                    SettingsRow::new("API key")
+                                        .description("Lets DeepSeek chats run. Stored in your system keychain, never in the settings file.")
+                                        .stacked()
+                                        .control(
+                                            v_flex()
+                                                .gap_2()
+                                                .child(
+                                                    h_flex()
+                                                        .gap_2()
+                                                        .child(div().flex_1().child(field(&self.deepseek_key_input).aria_label("DeepSeek API key")))
+                                                        .child(
+                                                            aether_ui::button("save-deepseek-key")
+                                                                .primary()
+                                                                .small()
+                                                                .label("Save")
+                                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                                    this.save_key(aether_core::Provider::DeepSeek, window, cx)
+                                                                })),
+                                                        ),
+                                                )
+                                                .child(div().text_xs().text_color(muted).child(self.deepseek_key_status.clone())),
+                                        ),
+                                ),
+                            ),
+                    )
+                });
+                page = page.when(show("local-models"), |page| {
+                    page.child(
+                        SettingsSection::new("Local models")
+                            .icon(aether_ui::provider_icon(aether_core::Provider::Local))
+                            .child(
+                                div().id("local-models").debug_selector(|| "local-models".into()).child(
+                                    SettingsRow::new("Server URL")
+                                        .description("Any OpenAI-compatible server on your machine: Ollama (localhost:11434/v1), LM Studio (localhost:1234/v1), llama.cpp or vLLM. Leave empty for Ollama.")
+                                        .stacked()
+                                        .control(
+                                            v_flex()
+                                                .gap_2()
+                                                .child(
+                                                    h_flex()
+                                                        .gap_2()
+                                                        .child(div().flex_1().child(field(&self.local_url_input).aria_label("Local model server URL")))
+                                                        .child(
+                                                            aether_ui::button("connect-local")
+                                                                .primary()
+                                                                .small()
+                                                                .label("Connect")
+                                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                                    this.save_local_url(window, cx)
+                                                                })),
+                                                        ),
+                                                )
+                                                .child(div().text_xs().text_color(muted).child(self.local_status())),
+                                        ),
+                                ),
+                            ),
+                    )
+                });
                 page = page
                     .when(show("default-model"), |page| {
                         page.child(
@@ -1112,7 +1177,7 @@ impl ChatApp {
                                             .debug_selector(|| "reasoning".into())
                                             .child(
                                                 SettingsRow::new("Reasoning effort")
-                                                    .description("How much the OpenRouter model thinks before answering.")
+                                                    .description("How much the OpenRouter or DeepSeek model thinks before answering.")
                                                     .stacked()
                                                     .control(
                                                         v_flex().gap_3()

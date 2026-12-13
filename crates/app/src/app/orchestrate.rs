@@ -19,7 +19,7 @@ use crate::board::model::{Col, card_lines, lead_move, lead_update};
 use crate::session_workspace::DockSide;
 
 pub(crate) fn lead_capable(provider: Provider) -> bool {
-    provider == Provider::OpenRouter || CLIS.contains(&provider)
+    provider.is_api() || CLIS.contains(&provider)
 }
 
 pub(crate) fn shows_lead_chip(chat: &Chat) -> bool {

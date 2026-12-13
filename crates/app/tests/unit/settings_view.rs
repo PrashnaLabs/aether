@@ -906,6 +906,14 @@ fn model_reasoning_cards_change_effort_and_preserve_search(cx: &mut gpui_kit::Te
     settle(&mut visual);
     assert!(visual.debug_bounds("default-model").is_some());
     assert!(visual.debug_bounds("web-search").is_some());
+    // the cards sit below the fold of the test window
+    let page = visual.debug_bounds("default-model").unwrap();
+    visual.simulate_event(gpui_kit::ScrollWheelEvent {
+        position: page.center(),
+        delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(-400.))),
+        ..Default::default()
+    });
+    settle(&mut visual);
     for (id, effort) in [
         ("reasoning-high", Reasoning::High),
         ("reasoning-off", Reasoning::Off),

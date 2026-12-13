@@ -167,12 +167,12 @@ impl ChatApp {
         self.fork_chat(ix, Some((provider, model)), window, cx);
     }
 
-    /// Installed agents and, with a key, OpenRouter: where a chat can continue, minus `current`.
+    /// Installed agents and API providers with a key: where a chat can continue, minus `current`.
     pub(crate) fn handoff_targets(&self, current: Option<Provider>) -> Vec<Provider> {
         let installed = |p: &Provider| self.probes.get(p).is_some_and(|probe| probe.installed);
         CLIS.into_iter()
             .filter(installed)
-            .chain(self.api_key.is_some().then_some(Provider::OpenRouter))
+            .chain(Provider::ALL.into_iter().filter(|p| p.is_api() && self.api_ready(*p)))
             .filter(|p| Some(*p) != current)
             .collect()
     }

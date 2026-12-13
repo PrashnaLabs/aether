@@ -75,12 +75,44 @@ fn provider_keys_match_their_saved_names() {
     for p in Provider::ALL {
         assert_eq!(serde_json::to_string(&p).unwrap(), format!("\"{}\"", p.key()));
     }
-    assert_eq!(Provider::ALL.len(), 6);
+    assert_eq!(Provider::ALL.len(), 8);
     assert_eq!(Provider::ALL[0], Provider::OpenRouter);
+    assert_eq!(Provider::DeepSeek.key(), "deepseek");
     assert_eq!(Provider::Claude.label(), "Claude Code");
     assert_eq!(Provider::Codex.label(), "Codex");
     assert_eq!(Provider::Antigravity.label(), "Antigravity (AGY)");
     assert_eq!(serde_json::from_str::<Provider>("\"agy\"").unwrap(), Provider::Antigravity);
+}
+
+#[test]
+fn deepseek_runs_in_the_api_loop_with_its_own_model() {
+    let api: Vec<_> = Provider::ALL.into_iter().filter(|p| p.is_api()).collect();
+    assert_eq!(api, [Provider::OpenRouter, Provider::DeepSeek, Provider::Local]);
+    assert!(AccessMode::for_provider(Provider::DeepSeek).is_empty());
+    let chips = FooterChips::for_provider(Provider::DeepSeek);
+    assert!(chips.toggles && !chips.folder);
+
+    let mut s = Settings { model: "openrouter/auto".into(), ..Settings::default() };
+    assert_eq!(s.api_model(Provider::DeepSeek), DEEPSEEK_DEFAULT_MODEL);
+    s.provider_models.insert("deepseek".into(), String::new());
+    assert_eq!(s.api_model(Provider::DeepSeek), DEEPSEEK_DEFAULT_MODEL);
+    s.provider_models.insert("deepseek".into(), "deepseek-v4-pro".into());
+    assert_eq!(s.api_model(Provider::DeepSeek), "deepseek-v4-pro");
+    assert_eq!(s.api_model(Provider::OpenRouter), "openrouter/auto");
+}
+
+#[test]
+fn local_base_defaults_to_ollama_and_adds_v1_to_a_bare_host() {
+    let base =
+        |url: &str| Settings { local_base_url: url.into(), ..Settings::default() }.local_base();
+    assert_eq!(base(""), LOCAL_DEFAULT_URL);
+    assert_eq!(base("  "), LOCAL_DEFAULT_URL);
+    assert_eq!(base("http://localhost:1234"), "http://localhost:1234/v1");
+    assert_eq!(base("localhost:1234/"), "http://localhost:1234/v1");
+    assert_eq!(base("http://localhost:1234/v1/"), "http://localhost:1234/v1");
+    assert_eq!(base("https://gpu.lan/openai/v1"), "https://gpu.lan/openai/v1");
+    let s = Settings::default();
+    assert_eq!(s.api_model(Provider::Local), "");
 }
 
 #[test]

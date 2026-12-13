@@ -1,10 +1,9 @@
 use std::path::PathBuf;
 use std::{env, fs};
 
-use aether_core::{Settings, create_private_dir};
+use aether_core::{Provider, Settings, create_private_dir};
 
 const SERVICE: &str = "aether";
-const ACCOUNT: &str = "openrouter-api-key";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeySource {
@@ -88,19 +87,25 @@ pub fn save(settings: &Settings) {
     }
 }
 
-pub fn api_key() -> Option<(String, KeySource)> {
-    let stored = keyring::Entry::new(SERVICE, ACCOUNT).and_then(|entry| entry.get_password());
-    match stored {
-        Ok(key) if !key.is_empty() => Some((key, KeySource::Keychain)),
-        _ => env::var("OPENROUTER_API_KEY")
-            .ok()
-            .filter(|key| !key.is_empty())
-            .map(|key| (key, KeySource::Env)),
+/// Keychain account and environment variable holding an API provider's key.
+pub fn key_names(provider: Provider) -> (&'static str, &'static str) {
+    match provider {
+        Provider::DeepSeek => ("deepseek-api-key", "DEEPSEEK_API_KEY"),
+        _ => ("openrouter-api-key", "OPENROUTER_API_KEY"),
     }
 }
 
-pub fn store_api_key(key: &str) -> keyring::Result<()> {
-    keyring::Entry::new(SERVICE, ACCOUNT)?.set_password(key)
+pub fn api_key(provider: Provider) -> Option<(String, KeySource)> {
+    let (account, var) = key_names(provider);
+    let stored = keyring::Entry::new(SERVICE, account).and_then(|entry| entry.get_password());
+    match stored {
+        Ok(key) if !key.is_empty() => Some((key, KeySource::Keychain)),
+        _ => env::var(var).ok().filter(|key| !key.is_empty()).map(|key| (key, KeySource::Env)),
+    }
+}
+
+pub fn store_api_key(provider: Provider, key: &str) -> keyring::Result<()> {
+    keyring::Entry::new(SERVICE, key_names(provider).0)?.set_password(key)
 }
 
 #[cfg(test)]
