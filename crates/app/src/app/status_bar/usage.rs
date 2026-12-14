@@ -523,9 +523,14 @@ impl ChatApp {
                     view.update(cx, |this, cx| this.switch_account(p, owned, cx))
                 })
         };
-        Some(h_flex().flex_wrap().gap(px(4.)).children(
-            std::iter::once(chip(None)).chain(accounts.into_iter().map(|n| chip(Some(n)))),
-        ))
+        // agy has no login apart from its accounts: its own one joins the list when another is added
+        let default = (p != Provider::Antigravity).then(|| chip(None));
+        Some(
+            h_flex()
+                .flex_wrap()
+                .gap(px(4.))
+                .children(default.into_iter().chain(accounts.into_iter().map(|n| chip(Some(n))))),
+        )
     }
 
     fn usage_card(

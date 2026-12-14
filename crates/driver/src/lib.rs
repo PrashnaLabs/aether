@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use aether_core::{AccessMode, Answer, Attachment, Provider, Settings, Update};
 use futures::channel::mpsc::UnboundedSender;
 
+pub mod agy_accounts;
 pub mod antigravity;
 pub mod catalog;
 pub mod claude;

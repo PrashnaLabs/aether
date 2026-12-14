@@ -5,6 +5,7 @@ mod failover;
 mod gate;
 pub mod handoff;
 pub mod inventory;
+pub mod keychain;
 mod models;
 pub mod orchestrator;
 pub mod probe;
