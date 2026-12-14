@@ -455,8 +455,7 @@ static CLAUDE_KEYCHAIN: std::sync::Mutex<Option<Option<(String, Option<String>)>
 fn read_claude_keychain() -> Option<(String, Option<String>)> {
     let user = std::env::var("USER").unwrap_or_default();
     for acct in [user.as_str(), "claude", ""] {
-        if let Ok(entry) = keyring::Entry::new("Claude Code-credentials", acct)
-            && let Ok(pwd) = entry.get_password()
+        if let Some(pwd) = crate::keychain::get("Claude Code-credentials", acct)
             && let (Some(tok), sub) = extract_claude_token_and_sub(&pwd)
         {
             return Some((tok, sub));
