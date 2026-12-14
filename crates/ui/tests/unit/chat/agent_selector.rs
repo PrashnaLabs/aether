@@ -1,4 +1,5 @@
 use super::*;
+use crate::chat::ModelStats;
 
 fn item(id: &str, name: &str) -> ModelItem {
     ModelItem {
@@ -7,6 +8,7 @@ fn item(id: &str, name: &str) -> ModelItem {
         detail: "Anthropic · Test".into(),
         default: false,
         description: "".into(),
+        stats: ModelStats::default(),
     }
 }
 
@@ -210,6 +212,7 @@ fn row_subtitle_prefers_the_description_inside_a_provider_tab() {
         detail: "OpenAI · Codex".into(),
         default: false,
         description: "Latest workhorse model".into(),
+        stats: ModelStats::default(),
     };
     assert_eq!(row_subtitle(&item, "Codex", false), "Latest workhorse model");
     assert_eq!(row_subtitle(&item, "Codex", true), "Codex");
@@ -232,4 +235,36 @@ fn trigger_shows_effort_only_when_the_model_has_efforts_and_one_is_set() {
     assert_eq!(effort_shown(&efforts, "high"), Some(effort_label("high")));
     assert_eq!(effort_shown(&efforts, ""), None);
     assert_eq!(effort_shown(&[], "high"), None);
+}
+
+#[test]
+fn sort_ranks_by_score_or_blended_price_and_leaves_unknowns_last() {
+    let rated = |id: &str, score: Option<f64>, price: Option<(f64, f64)>| {
+        let mut m = item(id, id);
+        m.stats = ModelStats { score, price };
+        (Provider::Claude, m)
+    };
+    let rows = vec![
+        rated("none", None, None),
+        rated("smart", Some(60.), Some((5e-6, 25e-6))),
+        rated("cheap", Some(40.), Some((1e-7, 4e-7))),
+        rated("smart-cheaper", Some(60.), Some((3e-6, 15e-6))),
+        rated("unscored", None, Some((0., 0.))),
+    ];
+    let order = |sort| {
+        let mut rows = rows.clone();
+        sort_rows(&mut rows, sort);
+        rows.into_iter().map(|(_, m)| m.id.to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(order(ModelSort::Catalog), ["none", "smart", "cheap", "smart-cheaper", "unscored"]);
+    assert_eq!(
+        order(ModelSort::Benchmark),
+        ["smart-cheaper", "smart", "cheap", "none", "unscored"]
+    );
+    assert_eq!(order(ModelSort::Cost), ["unscored", "cheap", "smart-cheaper", "smart", "none"]);
+    assert_eq!(ModelSort::Cost.next(), ModelSort::Catalog);
+    let (score, price) = stats_text(&rows[1].1);
+    assert_eq!((score.as_str(), price.as_str()), ("60", "$5 / $25"));
+    assert_eq!(stats_text(&rows[2].1).1, "$0.1 / $0.4");
+    assert_eq!(stats_text(&rows[0].1), ("–".into(), "–".into()));
 }

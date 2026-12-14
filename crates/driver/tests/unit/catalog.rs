@@ -81,7 +81,10 @@ fn claude_initialize_lists_models_with_names_and_default() {
                 )
             },
             with(model("sonnet", "Sonnet", "Anthropic", false), None, Some(&[])),
-            with(model("custom", "Claude Haiku 4 5", "Anthropic", true), None, Some(&[])),
+            CliModel {
+                upstream: "claude-haiku-4-5".into(),
+                ..with(model("custom", "Claude Haiku 4 5", "Anthropic", true), None, Some(&[]))
+            },
             with(model("opus", "Opus", "Anthropic", false), None, Some(&[])),
         ]
     );

@@ -592,6 +592,7 @@ impl ChatApp {
             crew_pop_trigger: Default::default(),
             show_usage_limits: false,
             model_prices: HashMap::new(),
+            model_stats: HashMap::new(),
             settings,
             api_keys,
             key_failures: HashMap::new(),

@@ -9,6 +9,8 @@ pub struct ModelInfo {
     /// Dollars per token, when OpenRouter reports them.
     pub prompt_price: Option<f64>,
     pub completion_price: Option<f64>,
+    /// Artificial Analysis Intelligence Index, as OpenRouter's catalog carries it.
+    pub score: Option<f64>,
 }
 
 /// OpenRouter models that can call tools, since every message may offer some.
@@ -22,6 +24,10 @@ pub(crate) async fn list(client: OpenRouterClient) -> adk_rust::Result<Vec<Model
             context_length: m.context_length.and_then(|n| u64::try_from(n).ok()),
             prompt_price: m.pricing.as_ref().and_then(|p| price(&p.prompt)),
             completion_price: m.pricing.as_ref().and_then(|p| price(&p.completion)),
+            score: m
+                .extra
+                .get("benchmarks")
+                .and_then(|b| b["artificial_analysis"]["intelligence_index"].as_f64()),
             name: m
                 .name
                 .as_deref()

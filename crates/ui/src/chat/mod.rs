@@ -38,7 +38,7 @@ pub use changes::{
 pub use agent_selector::{
     AGENT_SELECTOR_CONTEXT, AgentSelector, AgentSelectorEvent, AgentSelectorState, ProviderModels,
     SelectorConfirm, SelectorDismiss, SelectorFirst, SelectorLast, SelectorNext, SelectorNextTab,
-    SelectorPrev, SelectorPrevTab, favorite_key,
+    SelectorPrev, SelectorPrevTab, SelectorSort, favorite_key,
 };
 pub use command_menu::CommandMenu;
 pub use composer::*;
@@ -52,7 +52,7 @@ pub use links::{FileLink, OpenFileLink, OpenWebLink, parse_file_link};
 pub use live::*;
 pub use markdown::*;
 pub use message::UserMessage;
-pub use model_picker::{CLI_DEFAULT, ModelItem};
+pub use model_picker::{CLI_DEFAULT, ModelItem, ModelStats};
 pub use notice::*;
 pub use recent::{RecentChats, RecentRow, recent_row_label};
 pub use request::*;

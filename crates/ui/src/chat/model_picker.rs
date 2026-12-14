@@ -14,6 +14,21 @@ pub struct ModelItem {
     pub detail: SharedString,
     pub default: bool,
     pub description: SharedString,
+    pub stats: ModelStats,
+}
+
+/// Benchmark score and dollars per input and output token, from OpenRouter's catalog.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ModelStats {
+    pub score: Option<f64>,
+    pub price: Option<(f64, f64)>,
+}
+
+impl ModelStats {
+    /// Dollars per token at 3 input tokens to 1 output, as Artificial Analysis blends them.
+    pub fn blended(&self) -> Option<f64> {
+        self.price.map(|(input, output)| (3. * input + output) / 4.)
+    }
 }
 
 impl ModelItem {
@@ -26,6 +41,7 @@ impl ModelItem {
             detail: "Custom".into(),
             default: false,
             description: "".into(),
+            stats: ModelStats::default(),
         }
     }
 }
