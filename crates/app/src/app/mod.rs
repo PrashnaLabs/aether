@@ -45,7 +45,10 @@ mod format;
 mod links;
 mod new;
 pub(crate) mod orchestrate;
-mod providers;
+mod race;
+mod setup;
+pub(crate) use race::{KEPT, RACE, racer_summary};
+pub(crate) mod providers;
 mod render;
 mod session_ui;
 mod sidebar;
@@ -59,7 +62,9 @@ pub(crate) use watch::{WATCH_STRIP, watch_item};
 mod worktree;
 
 pub(crate) use chat::Bulk;
-pub(crate) use format::{chat_markdown, display_path, format_full, format_time, now_ms};
+pub(crate) use format::{
+    chat_markdown, display_path, format_full, format_time, now_ms, spend_text,
+};
 pub(crate) use providers::{picker_value, stored_model};
 use sidebar::folder_label;
 use worktree::SetupJob;
@@ -273,7 +278,7 @@ pub(crate) fn project_dir(chat: &Chat, workspace_root: &str) -> PathBuf {
     }
 }
 
-fn chat_cwd(chat: &Chat, workspace_root: &str) -> std::path::PathBuf {
+pub(crate) fn chat_cwd(chat: &Chat, workspace_root: &str) -> std::path::PathBuf {
     if !chat.cwd.is_empty() {
         chat.cwd.clone().into()
     } else if !workspace_root.is_empty() {
@@ -639,6 +644,12 @@ pub(crate) struct ChatApp {
     pub(crate) attaching: HashMap<i64, usize>,
     /// Reply text each chat's next message quotes, by chat id.
     quotes: HashMap<i64, SharedString>,
+    /// After-turn checks in flight, by chat id.
+    pub(crate) checks: HashMap<i64, chat::RunningChecks>,
+    /// Pull requests of board cards' branches, by card id, as last fetched.
+    pub(crate) card_prs: HashMap<i64, crate::board::PrInfo>,
+    /// The agent setup card was asked for from the palette.
+    pub(crate) setup_open: bool,
     /// In-memory `/btw` thread per chat id; one thread, many follow-ups; never saved.
     pub(crate) btw: HashMap<i64, chat::BtwThread>,
     /// Whether the BTW panel shows (right sidebar in Tabbed, a tab otherwise).

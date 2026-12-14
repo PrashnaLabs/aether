@@ -186,7 +186,7 @@ impl ChatApp {
                 self.jump_to_message(chat, message, window, cx)
             }
             Some(PaletteCommand::CopyChat) => {
-                let md = chat_markdown(&self.chats[self.active]);
+                let md = chat_markdown(&self.chats[self.active], &self.model_prices);
                 cx.write_to_clipboard(ClipboardItem::new_string(md));
             }
             Some(PaletteCommand::ExportChat) => self.export_chat(window, cx),
@@ -620,6 +620,27 @@ impl ChatApp {
                             .icon(gpui_kit::assets::IconName::Bell)
                             .keywords(["waiting", "approval", "question", "needs", "jump"])
                             .action(Box::new(crate::actions::NextWaitingChat)),
+                        None,
+                    ),
+                    (
+                        item("Check agent setup")
+                            .icon(gpui_kit::assets::IconName::ListChecks)
+                            .keywords([
+                                "install",
+                                "cli",
+                                "onboarding",
+                                "sign in",
+                                "agents",
+                                "doctor",
+                            ])
+                            .action(Box::new(crate::actions::CheckAgentSetup)),
+                        None,
+                    ),
+                    (
+                        item("Review next change")
+                            .icon(gpui_kit::assets::IconName::FileDiff)
+                            .keywords(["review", "diff", "changes", "queue", "agent"])
+                            .action(Box::new(crate::actions::ReviewNextChange)),
                         None,
                     ),
                     (

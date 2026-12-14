@@ -8,7 +8,9 @@ use gpui_kit::base::{HandleEdge, resize_handle};
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::resizable::resize_handle_appearance;
-use gpui_kit::component::{ActiveTheme, IconName, Selectable, Sizable, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme, Disableable, IconName, Selectable, Sizable, h_flex, v_flex,
+};
 use gpui_kit::{
     Anchor, AnyElement, App, Axis, Context, DragMoveEvent, KeyDownEvent, ScrollHandle,
     SharedString, StyleRefinement, Window, point, prelude::*, px, relative,
@@ -263,6 +265,7 @@ impl ChatApp {
             *target = DiffTarget { reply, epoch, scroll: ScrollHandle::new() };
         }
         reveal_file(&target.scroll, &files, file.as_deref());
+        self.mark_reviewed(self.active, reply);
         self.diff_open = true;
         self.open_explorer_view(ExplorerView::Diff, window, cx);
         self.git.open.insert(id);
@@ -323,6 +326,28 @@ impl ChatApp {
         Some((self.reply_files(reply), target.scroll.clone()))
     }
 
+    /// Asks another agent to review the shown reply's changes; disabled when none is installed.
+    fn second_opinion_button(&self, reply: usize, cx: &mut Context<Self>) -> AnyElement {
+        let id = self.chats[self.active].id;
+        let reviewer = self.reviewer();
+        let busy = self.btw.get(&id).is_some_and(|t| t.running);
+        let tip = match reviewer {
+            Some(p) => {
+                format!("Ask {} to review these changes without editing anything", p.label())
+            }
+            None => "Install or sign in to another agent CLI to get a second opinion".into(),
+        };
+        aether_ui::button("reply-diff-second-opinion")
+            .ghost()
+            .xsmall()
+            .icon(gpui_kit::assets::IconName::MessageCircle)
+            .label("Second opinion")
+            .disabled(reviewer.is_none() || busy)
+            .tooltip(tip)
+            .on_click(cx.listener(move |this, _, _, cx| this.second_opinion(reply, cx)))
+            .into_any_element()
+    }
+
     /// The Diff tab: the chosen reply's edits, or a note when there's none.
     pub(crate) fn reply_diff_content(&self, cx: &mut Context<Self>) -> AnyElement {
         let chat = &self.chats[self.active];
@@ -333,6 +358,7 @@ impl ChatApp {
         let body = match shown {
             Some((target, files)) if !files.is_empty() => {
                 let view = cx.entity();
+                let quote = view.clone();
                 let cwd = chat.folder(&self.settings.workspace_root);
                 ReplyDiff::new(
                     format!("reply-diff-{}-{}", chat.id, target.reply),
@@ -343,6 +369,10 @@ impl ChatApp {
                 .on_open_file(move |path, window, cx| {
                     view.update(cx, |this, cx| this.open_reply_file(path, window, cx))
                 })
+                .on_quote(move |line, window, cx| {
+                    quote.update(cx, |this, cx| this.quote_diff_line(line, window, cx))
+                })
+                .header(self.second_opinion_button(target.reply, cx))
                 .into_any_element()
             }
             _ => note(

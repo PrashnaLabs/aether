@@ -218,7 +218,8 @@ pub(crate) fn script_name_taken(
 
 pub(crate) fn script_row_label(script: &ProjectScript, running: bool) -> String {
     let setup = if script.on_new_worktree { ", on new worktree" } else { "" };
-    format!("{}, {}{setup}", script_action(&script.name, running), script.command)
+    let check = if script.after_turn { ", after agent turns" } else { "" };
+    format!("{}, {}{setup}{check}", script_action(&script.name, running), script.command)
 }
 
 /// Spoken label of a row that can't be used; gpui has no aria-disabled.

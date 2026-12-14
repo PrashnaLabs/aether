@@ -9,7 +9,9 @@ use gpui_kit::component::{
     ActiveTheme, Icon, IconName, Sizable, StyledExt, button::ButtonVariants, h_flex,
     menu::ContextMenuExt, popover::Popover, v_flex,
 };
-use gpui_kit::{Anchor, App, ClickEvent, Role, SharedString, Window, div, prelude::*, px};
+use gpui_kit::{
+    Anchor, AnyElement, App, ClickEvent, Role, SharedString, Window, div, prelude::*, px,
+};
 
 use super::context_ring::format_tokens;
 use super::live::clock;
@@ -313,6 +315,8 @@ pub struct TurnFooter {
     on_retry: Option<Handler>,
     on_copy: Option<Handler>,
     on_save_note: Option<Handler>,
+    on_undo: Option<Handler>,
+    badges: Vec<AnyElement>,
     copied: bool,
 }
 
@@ -327,8 +331,25 @@ impl TurnFooter {
             on_retry: None,
             on_copy: None,
             on_save_note: None,
+            on_undo: None,
+            badges: Vec::new(),
             copied: false,
         }
+    }
+
+    /// Shows an Undo button that takes back the turn's file changes.
+    pub fn on_undo(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_undo = Some(Rc::new(handler));
+        self
+    }
+
+    /// Adds a status element after the turn's facts, such as its checks.
+    pub fn badge(mut self, badge: impl IntoElement) -> Self {
+        self.badges.push(badge.into_any_element());
+        self
     }
 
     /// Shows a Retry button.
@@ -373,6 +394,7 @@ impl RenderOnce for TurnFooter {
             (theme.muted_foreground, crate::theme::success_text(cx), danger_red);
         let (on_copy, on_retry, copied) = (self.on_copy, self.on_retry, self.copied);
         let (copy, retry, save_note) = (on_copy.clone(), on_retry.clone(), self.on_save_note);
+        let (on_undo, undo) = (self.on_undo.clone(), self.on_undo);
         let (icon, tint) = match self.outcome {
             Outcome::Worked => (Lucide::CircleCheck, success),
             Outcome::Failed => (Lucide::CircleX, danger),
@@ -392,7 +414,8 @@ impl RenderOnce for TurnFooter {
             )
             .when(!self.details.is_empty(), |row| {
                 row.child(footer_details_popover(&self.id, self.details))
-            });
+            })
+            .children(self.badges);
         Column::new()
             .px_0()
             .flex()
@@ -412,6 +435,20 @@ impl RenderOnce for TurnFooter {
                             .items_center()
                             .when_some(on_copy, |row, handler| {
                                 row.child(copy_button(&self.id, copied, handler, cx))
+                            })
+                            .when_some(on_undo, |row, handler| {
+                                row.child(
+                                    crate::components::button(SharedString::from(format!(
+                                        "{}-undo",
+                                        self.id
+                                    )))
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(Lucide::Undo2)
+                                    .accessibility_label("Undo this turn's changes")
+                                    .tooltip("Undo this turn's changes")
+                                    .on_click(move |ev, window, cx| handler(ev, window, cx)),
+                                )
                             })
                             .when_some(on_retry, |row, handler| {
                                 row.child(
@@ -433,6 +470,7 @@ impl RenderOnce for TurnFooter {
             .context_menu(move |menu, _, _| {
                 let menu = menu_item(menu, "Copy", IconName::Copy, copy.as_ref());
                 let menu = menu_item(menu, "Save to note", Lucide::FileText, save_note.as_ref());
+                let menu = menu_item(menu, "Undo changes", Lucide::Undo2, undo.as_ref());
                 menu_item(menu, "Retry", Lucide::RotateCcw, retry.as_ref())
             })
     }

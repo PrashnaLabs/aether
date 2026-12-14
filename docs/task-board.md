@@ -9,6 +9,9 @@ the status bar, the command palette (**Tasks board**), or **Alt+B**. The tab
 shows the current project's cards with a **This project / All projects**
 switch; the status bar and Alt+B open every project's cards.
 
+Races (`/race <task>`), GitHub issue import, pull request checks and card
+spend are covered in [review-and-checks.md](review-and-checks.md).
+
 ## Using it from a lead
 
 Only lead chats get board tools. Children a lead spawns have no Aether tools,

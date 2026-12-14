@@ -126,6 +126,9 @@ impl ChatApp {
                 })
             });
         let mut hero = Hero::new(headline).child(composer).child(starters);
+        if self.setup_shown() {
+            hero = hero.child(self.render_setup(cx));
+        }
         if agent && SHOW_PROVIDER_CARDS {
             hero = hero.child(self.health_cards(chat.provider, cx));
         }

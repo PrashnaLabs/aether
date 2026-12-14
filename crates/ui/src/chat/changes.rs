@@ -15,7 +15,7 @@ use gpui_kit::{
     rems,
 };
 
-use super::diff_view::{DiffRow, DiffView, parse};
+use super::diff_view::{DiffRow, DiffView, LineQuote, OnQuote, parse};
 use super::links::{open_file, parse_file_link};
 use super::sidebar::row_style;
 use super::tool_row::{
@@ -462,11 +462,36 @@ pub struct ReplyDiff {
     scroll: ScrollHandle,
     cwd: Option<SharedString>,
     on_open_file: Option<Rc<dyn Fn(&str, &mut Window, &mut App)>>,
+    on_quote: Option<OnQuote>,
+    header: Option<AnyElement>,
 }
 
 impl ReplyDiff {
     pub fn new(id: impl Into<SharedString>, files: Vec<FileEdits>, scroll: &ScrollHandle) -> Self {
-        Self { id: id.into(), files, scroll: scroll.clone(), cwd: None, on_open_file: None }
+        Self {
+            id: id.into(),
+            files,
+            scroll: scroll.clone(),
+            cwd: None,
+            on_open_file: None,
+            on_quote: None,
+            header: None,
+        }
+    }
+
+    /// A Comment button on each diff line that hands the line to `handler`.
+    pub fn on_quote(
+        mut self,
+        handler: impl Fn(LineQuote, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_quote = Some(Rc::new(handler));
+        self
+    }
+
+    /// Actions shown at the right of the summary row, such as Second opinion.
+    pub fn header(mut self, header: impl IntoElement) -> Self {
+        self.header = Some(header.into_any_element());
+        self
     }
 
     /// Folder the paths are from, so gaps between hunks can expand from disk.
@@ -507,7 +532,9 @@ impl RenderOnce for ReplyDiff {
                     .items_center()
                     .text_sm()
                     .child(div().font_medium().text_color(fg).child(changes_title(&self.files)))
-                    .child(stats(added, removed, cx)),
+                    .child(stats(added, removed, cx))
+                    .child(div().flex_1())
+                    .children(self.header),
             )
             .child(tree(&self.id, &self.files, select, None, None, cx));
         let diffs: Vec<AnyElement> = order
@@ -530,6 +557,7 @@ impl RenderOnce for ReplyDiff {
                             .file(abs_path(&file.path, self.cwd.as_deref()))
                             .stats(file.added, file.removed)
                             .on_open(on_open)
+                            .on_quote(self.on_quote.clone())
                             .uncapped(),
                     )
                     .into_any_element()

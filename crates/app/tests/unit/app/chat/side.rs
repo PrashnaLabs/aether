@@ -28,6 +28,7 @@ fn follow_ups_carry_prior_turns() {
         answer: "a.ts".into(),
         error: None,
         running: false,
+        reviewer: None,
     });
     let prompt = btw_prompt(&thread.turns, "and the other one?");
     assert!(prompt.contains("User: which file?"));

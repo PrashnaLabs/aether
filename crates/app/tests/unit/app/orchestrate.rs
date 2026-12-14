@@ -1632,6 +1632,7 @@ fn child_status_says_starting_while_its_worktree_is_made_or_set_up() {
         name: "install".into(),
         command: "x".into(),
         on_new_worktree: true,
+        after_turn: false,
     };
     chat.setup = Some(SetupJob {
         queue: vec![script],
@@ -1659,6 +1660,7 @@ fn setup_failure_is_delivered_to_lead(cx: &mut TestAppContext) {
                 name: "install".into(),
                 command: "x".into(),
                 on_new_worktree: true,
+                after_turn: false,
             };
             app.chats[ix].setup = Some(SetupJob {
                 queue: vec![script],

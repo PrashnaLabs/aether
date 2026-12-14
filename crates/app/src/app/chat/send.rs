@@ -178,6 +178,15 @@ impl ChatApp {
             }
             return;
         }
+        if let Some(task) = crate::app::race::race_task(&draft) {
+            let task = task.to_string();
+            if !task.is_empty() {
+                self.composer.update(cx, |s, cx| s.clean(window, cx));
+                self.composer_history_index = None;
+                self.composer_draft = None;
+            }
+            return self.start_race(self.active, &task, window, cx);
+        }
         if self.locked(self.active)
             || self.worktree_blocks_send(self.active).is_some()
             || self.attaching(self.chats[self.active].id)
@@ -380,6 +389,7 @@ impl ChatApp {
             }
         }
         let model = self.sending_model(&self.chats[ix]);
+        self.mark_all_reviewed(ix);
         let chat = &mut self.chats[ix];
         let prev = chat.messages.len().checked_sub(1);
         chat.stopped = false;
@@ -448,6 +458,8 @@ impl ChatApp {
         chat.cancel = Some(cancel);
         let chat_id = chat.id;
         self.board_on_turn(chat_id, Turn::Started);
+        self.cancel_checks(chat_id);
+        self.snapshot_turn(ix, reply_ix, false, cx);
         self.list_turn(ix, prev, follow, cx);
         if ix == self.active {
             self.worktree_menu.update(cx, |s, cx| s.dismiss(cx));
@@ -523,6 +535,8 @@ impl ChatApp {
         chat.cancel = Some(reply.cancel);
         let (run, epoch, chat_id) = (chat.run, chat.epoch, chat.id);
         self.board_on_turn(chat_id, Turn::Started);
+        self.cancel_checks(chat_id);
+        self.snapshot_turn(ix, reply_ix, false, cx);
         self.persist(ix);
         if ix == self.active {
             // the CLI started this turn; only follow it if the reader is at the end
@@ -716,6 +730,15 @@ impl ChatApp {
             }
             if failed {
                 self.refresh_health(ix, now_ms());
+            }
+            self.snapshot_turn(ix, reply_ix, true, cx);
+            let edited = self.chats[ix]
+                .messages
+                .get(reply_ix)
+                .is_some_and(|m| aether_ui::edit_totals(&m.steps) != (0, 0));
+            if edited {
+                self.mark_to_review(ix, reply_ix);
+                self.start_checks(ix, reply_ix, cx);
             }
             self.persist(ix);
             self.sync_chat_rows(ix, Some(reply_ix), cx);
