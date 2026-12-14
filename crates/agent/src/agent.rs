@@ -562,13 +562,14 @@ impl Agent {
     /// text mentions as `@name` are applied directly. `history` is the
     /// visible transcript before this turn; a CLI session that did not
     /// resume gets it joined into its first prompt as context.
+    /// `keys` are an API provider's (name, key) pairs, tried in order.
     pub fn send(
         &self,
         session: &str,
         text: String,
         attachments: Vec<Attachment>,
         settings: &Settings,
-        api_key: &str,
+        keys: &[(String, String)],
         skills: Vec<Skill>,
         history: &[HistoricalMessage],
         chat: &ChatSession,
@@ -595,7 +596,7 @@ impl Agent {
             always_allowed,
         ));
         let turn = Turn {
-            api_key: api_key.into(),
+            keys: keys.to_vec(),
             settings: settings.clone(),
             sessions: self.sessions.clone(),
             session: session.into(),

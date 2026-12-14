@@ -331,38 +331,6 @@ impl PlanUsage {
         })
     }
 
-    pub fn parse_openrouter(json: &str) -> Option<Self> {
-        let val: serde_json::Value = serde_json::from_str(json).ok()?;
-        let data = val.get("data")?;
-        let total_credits = data.get("total_credits").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        let total_usage = data.get("total_usage").and_then(|v| v.as_f64()).unwrap_or(0.0);
-
-        let mut limits = Vec::new();
-        limits.push(
-            PlanLimit::new("Credits", 100.0, format!("${:.2} balance remaining", total_credits))
-                .threshold(Some(50.0))
-                .trend_down(false),
-        );
-
-        limits.push(
-            PlanLimit::new("Usage", 100.0, format!("${:.4} total spent", total_usage))
-                .threshold(Some(75.0))
-                .trend_down(true),
-        );
-
-        Some(Self {
-            plan_name: "OpenRouter Pay-as-you-go".to_string(),
-            limits,
-            footer_text: Some(format!(
-                "Pay-as-you-go · ${:.4} spent · ${:.2} credit",
-                total_usage, total_credits
-            )),
-            footer_action: Some("Dashboard".to_string()),
-            primary: None,
-            secondary: None,
-        })
-    }
-
     /// Body of OpenCode v2's `/api/experimental/usage/limits`; `data` is null when not signed in.
     pub fn parse_opencode(json: &str) -> Option<Self> {
         let val: serde_json::Value = serde_json::from_str(json).ok()?;
@@ -487,8 +455,7 @@ static CLAUDE_KEYCHAIN: std::sync::Mutex<Option<Option<(String, Option<String>)>
 fn read_claude_keychain() -> Option<(String, Option<String>)> {
     let user = std::env::var("USER").unwrap_or_default();
     for acct in [user.as_str(), "claude", ""] {
-        if let Ok(entry) = keyring::Entry::new("Claude Code-credentials", acct)
-            && let Ok(pwd) = entry.get_password()
+        if let Some(pwd) = crate::keychain::get("Claude Code-credentials", acct)
             && let (Some(tok), sub) = extract_claude_token_and_sub(&pwd)
         {
             return Some((tok, sub));
@@ -619,29 +586,95 @@ pub fn fetch_codex_plan_usage(token: &str) -> Option<PlanUsage> {
     })
 }
 
-/// Reads OpenRouter API key from keychain or environment.
-pub fn read_openrouter_key() -> Option<String> {
-    if let Ok(k) = std::env::var("OPENROUTER_API_KEY")
-        && !k.trim().is_empty()
-    {
-        return Some(k.trim().to_string());
-    }
-    if let Ok(entry) = keyring::Entry::new("aether", "openrouter-api-key")
-        && let Ok(pwd) = entry.get_password()
-        && !pwd.trim().is_empty()
-    {
-        return Some(pwd.trim().to_string());
-    }
-    None
+/// Spend and what's left for one API key.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct KeyUsage {
+    /// Symbol the amounts are in.
+    pub currency: &'static str,
+    pub today: Option<f64>,
+    pub week: Option<f64>,
+    pub month: Option<f64>,
+    pub total: Option<f64>,
+    /// What the key can still spend: OpenRouter's per-key limit, DeepSeek's balance.
+    /// None when no limit is set.
+    pub left: Option<f64>,
+    /// DeepSeek says whether the balance covers a call.
+    pub available: Option<bool>,
 }
 
-/// Fetches OpenRouter credit balance and usage.
-pub fn fetch_openrouter_plan_usage(api_key: &str) -> Option<PlanUsage> {
+impl KeyUsage {
+    /// Body of OpenRouter's `GET /api/v1/key`, which any key may call about itself.
+    pub fn parse_openrouter(json: &str) -> Option<Self> {
+        let val: serde_json::Value = serde_json::from_str(json).ok()?;
+        let data = val.get("data")?;
+        let num = |k: &str| data.get(k).and_then(serde_json::Value::as_f64);
+        Some(Self {
+            currency: "$",
+            today: num("usage_daily"),
+            week: num("usage_weekly"),
+            month: num("usage_monthly"),
+            total: num("usage"),
+            left: num("limit_remaining"),
+            available: None,
+        })
+    }
+
+    /// Body of DeepSeek's `GET /user/balance`: an account balance, no spend history.
+    pub fn parse_deepseek(json: &str) -> Option<Self> {
+        let val: serde_json::Value = serde_json::from_str(json).ok()?;
+        let infos = val.get("balance_infos")?.as_array()?;
+        let info = infos.iter().find(|i| i["currency"] == "USD").or_else(|| infos.first());
+        Some(Self {
+            currency: if info.is_some_and(|i| i["currency"] == "CNY") { "¥" } else { "$" },
+            left: info.and_then(|i| i["total_balance"].as_str()?.parse().ok()),
+            available: val.get("is_available").and_then(serde_json::Value::as_bool),
+            ..Self::default()
+        })
+    }
+
+    fn money(&self, amount: f64) -> String {
+        format!("{}{amount:.2}", self.currency)
+    }
+
+    /// One line for a key's row: "$0.42 today · $3.10 this month · $12.00 left".
+    pub fn summary(&self) -> String {
+        [(self.today, "today"), (self.month, "this month"), (self.left, "left")]
+            .into_iter()
+            .filter_map(|(amount, what)| Some(format!("{} {what}", self.money(amount?))))
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+
+    /// The status bar card for the key in use. Its first line is what the strip shows.
+    pub fn plan_usage(&self, plan_name: String) -> PlanUsage {
+        let limits = [
+            ("Left", self.left, "left"),
+            ("Today", self.today, "spent"),
+            ("This week", self.week, "spent"),
+            ("This month", self.month, "spent"),
+            ("All time", self.total, "spent"),
+        ]
+        .into_iter()
+        .filter_map(|(label, amount, what)| {
+            Some(PlanLimit::new(label, 100.0, format!("{} {what}", self.money(amount?))))
+        })
+        .collect();
+        PlanUsage { plan_name, limits, ..PlanUsage::default() }
+    }
+}
+
+/// Fetches what one OpenRouter or DeepSeek key has spent and has left.
+pub fn fetch_key_usage(provider: Provider, api_key: &str) -> Option<KeyUsage> {
+    let url = match provider {
+        Provider::OpenRouter => "https://openrouter.ai/api/v1/key",
+        Provider::DeepSeek => "https://api.deepseek.com/user/balance",
+        _ => return None,
+    };
     let key = api_key.to_string();
     run_in_tokio(async move {
         let client = reqwest::Client::builder().timeout(Duration::from_secs(4)).build().ok()?;
         let res = client
-            .get("https://openrouter.ai/api/v1/credits")
+            .get(url)
             .header("Authorization", format!("Bearer {key}"))
             .header("User-Agent", "aether/0.1.0")
             .send()
@@ -651,7 +684,10 @@ pub fn fetch_openrouter_plan_usage(api_key: &str) -> Option<PlanUsage> {
             return None;
         }
         let text = res.text().await.ok()?;
-        PlanUsage::parse_openrouter(&text)
+        match provider {
+            Provider::DeepSeek => KeyUsage::parse_deepseek(&text),
+            _ => KeyUsage::parse_openrouter(&text),
+        }
     })
 }
 
@@ -669,10 +705,18 @@ pub fn fetch_opencode_plan_usage() -> Option<PlanUsage> {
     PlanUsage::parse_opencode(&body)
 }
 
-/// Fetches Antigravity quota by invoking `agy -p /usage`.
-pub fn fetch_antigravity_plan_usage(binary: &str) -> Option<PlanUsage> {
+/// Fetches Antigravity quota by invoking `agy -p /usage`; with `home`, for the account
+/// signed in there instead of agy's own login.
+pub fn fetch_antigravity_plan_usage(
+    binary: &str,
+    home: Option<&std::path::Path>,
+) -> Option<PlanUsage> {
     let bin = aether_core::find_binary("agy", binary)?;
-    let out = aether_core::command(bin).arg("-p").arg("/usage").output().ok()?;
+    let mut cmd = aether_core::command(bin);
+    if let Some(home) = home {
+        cmd.env("HOME", home);
+    }
+    let out = cmd.arg("-p").arg("/usage").output().ok()?;
     if !out.status.success() {
         return None;
     }

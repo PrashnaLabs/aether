@@ -1,14 +1,21 @@
 use std::path::PathBuf;
 use std::{env, fs};
 
-use aether_core::{Provider, Settings, create_private_dir};
+use aether_agent::keychain;
+use aether_core::{ApiKey, Provider, Settings, create_private_dir};
 
 const SERVICE: &str = "aether";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeySource {
-    Keychain,
-    Env,
+/// Name a key from the environment variable goes by.
+pub const ENV_KEY_NAME: &str = "Environment";
+
+/// An API key ready to send with, in the order it's tried.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoadedKey {
+    pub name: String,
+    pub secret: String,
+    /// Keychain account; `None` for the environment's key, which Settings can't change.
+    pub keychain: Option<String>,
 }
 
 fn path() -> Option<PathBuf> {
@@ -95,17 +102,56 @@ pub fn key_names(provider: Provider) -> (&'static str, &'static str) {
     }
 }
 
-pub fn api_key(provider: Provider) -> Option<(String, KeySource)> {
-    let (account, var) = key_names(provider);
-    let stored = keyring::Entry::new(SERVICE, account).and_then(|entry| entry.get_password());
-    match stored {
-        Ok(key) if !key.is_empty() => Some((key, KeySource::Keychain)),
-        _ => env::var(var).ok().filter(|key| !key.is_empty()).map(|key| (key, KeySource::Env)),
-    }
+fn read_key(account: &str) -> Option<String> {
+    let key = keychain::get(SERVICE, account)?;
+    Some(key.trim().to_string()).filter(|key| !key.is_empty())
 }
 
-pub fn store_api_key(provider: Provider, key: &str) -> keyring::Result<()> {
-    keyring::Entry::new(SERVICE, key_names(provider).0)?.set_password(key)
+/// Lists the key saved before there could be several, so it keeps working.
+/// True when `settings` changed.
+pub fn adopt_legacy_key(settings: &mut Settings, provider: Provider) -> bool {
+    let account = key_names(provider).0;
+    if settings.api_keys.iter().any(|k| k.provider == provider) || read_key(account).is_none() {
+        return false;
+    }
+    settings.api_keys.push(ApiKey { provider, name: "Default".into(), keychain: account.into() });
+    true
+}
+
+/// `provider`'s keys in the order they're tried: the saved ones the keychain still
+/// holds, then the environment's.
+pub fn load_keys(settings: &Settings, provider: Provider) -> Vec<LoadedKey> {
+    let saved = settings.api_keys.iter().filter(|k| k.provider == provider).filter_map(|k| {
+        Some(LoadedKey {
+            name: k.name.clone(),
+            secret: read_key(&k.keychain)?,
+            keychain: Some(k.keychain.clone()),
+        })
+    });
+    let mut keys: Vec<LoadedKey> = saved.collect();
+    let env = env::var(key_names(provider).1).ok().map(|k| k.trim().to_string());
+    if let Some(secret) = env.filter(|k| !k.is_empty())
+        && !keys.iter().any(|k| k.secret == secret)
+    {
+        keys.push(LoadedKey { name: ENV_KEY_NAME.into(), secret, keychain: None });
+    }
+    keys
+}
+
+/// A keychain account no listed key uses yet.
+pub fn new_account(provider: Provider, taken: &[ApiKey], now_ms: i64) -> String {
+    (now_ms..)
+        .map(|n| format!("{}-{n}", key_names(provider).0))
+        .find(|account| taken.iter().all(|k| k.keychain != *account))
+        .unwrap_or_default()
+}
+
+pub fn store_key(account: &str, key: &str) -> std::io::Result<()> {
+    keychain::set(SERVICE, account, key)
+}
+
+pub fn delete_key(account: &str) -> std::io::Result<()> {
+    keychain::delete(SERVICE, account)
 }
 
 #[cfg(test)]

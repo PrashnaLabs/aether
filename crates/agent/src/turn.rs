@@ -14,6 +14,7 @@ use futures::channel::mpsc::UnboundedSender;
 
 use crate::agent::{AGENT, APP, USER};
 use crate::events;
+use crate::failover::Failover;
 
 const BASE_PROMPT: &str = "You are a helpful assistant.";
 const SEARCH_PROMPT: &str = "Use the web_search tool for recent events or facts you are unsure \
@@ -32,7 +33,8 @@ const MAX_DESCRIPTION: usize = 400;
 
 /// Everything needed to answer one user message.
 pub(crate) struct Turn {
-    pub api_key: String,
+    /// API keys as (name, key), in the order they're tried.
+    pub keys: Vec<(String, String)>,
     pub settings: Settings,
     pub sessions: Arc<InMemorySessionService>,
     pub session: String,
@@ -54,13 +56,28 @@ impl Turn {
         let provider = self.settings.provider();
         let model = self.settings.api_model(provider);
         let llm: Arc<dyn Llm> = match provider {
-            Provider::DeepSeek => Arc::new(DeepSeekClient::new(deepseek_config(
-                self.api_key,
-                model,
-                self.settings.reasoning,
-            ))?),
             Provider::Local => Arc::new(LocalLlm::new(&self.settings.local_base(), model)?),
-            _ => Arc::new(OpenRouterClient::new(OpenRouterConfig::new(self.api_key, model))?),
+            _ => {
+                // with no key the provider's own error explains what's missing
+                let keys = if self.keys.is_empty() { vec![Default::default()] } else { self.keys };
+                let reasoning = self.settings.reasoning;
+                let clients =
+                    keys.into_iter()
+                        .map(|(name, key)| {
+                            let llm: Arc<dyn Llm> = match provider {
+                                Provider::DeepSeek => Arc::new(DeepSeekClient::new(
+                                    deepseek_config(key, model.clone(), reasoning),
+                                )?),
+                                _ => Arc::new(OpenRouterClient::new(OpenRouterConfig::new(
+                                    key,
+                                    model.clone(),
+                                ))?),
+                            };
+                            Ok((name, llm))
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                Arc::new(Failover::new(clients, tx.clone()))
+            }
         };
         let agent = self
             .tools

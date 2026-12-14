@@ -30,28 +30,26 @@ use gpui_kit::component::{
 };
 use gpui_kit::{Context, Window, prelude::*};
 
-use super::providers::{binary_override, deepseek_probe, initial_model, key_status};
+use super::providers::{binary_override, deepseek_probe, initial_model};
 use super::{CLIS, ChatApp, Page, SidebarView, apply_font_size, apply_look};
 
 impl ChatApp {
     pub fn new(agent: Agent, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let settings = settings::load();
+        let mut settings = settings::load();
         crate::assets::set_active_icon_pack(settings.icon_pack);
-        let key = settings::api_key(Provider::OpenRouter);
-        let store = open_store(&agent);
-        let mut app = Self::with_state(agent, settings, key, store, true, window, cx);
-        let deepseek = settings::api_key(Provider::DeepSeek);
-        app.deepseek_key_status = key_status(Provider::DeepSeek, deepseek.as_ref().map(|k| k.1));
-        if let Some((key, _)) = deepseek {
-            app.set_deepseek_key(key, window, cx);
+        let api = [Provider::OpenRouter, Provider::DeepSeek];
+        if api.map(|p| settings::adopt_legacy_key(&mut settings, p)).contains(&true) {
+            settings::save(&settings);
         }
-        app
+        let keys = api.into_iter().map(|p| (p, settings::load_keys(&settings, p))).collect();
+        let store = open_store(&agent);
+        Self::with_state(agent, settings, Some(keys), store, true, window, cx)
     }
 
     pub(crate) fn with_state(
         agent: Agent,
         settings: aether_core::Settings,
-        key: Option<(String, settings::KeySource)>,
+        keys: Option<HashMap<Provider, Vec<settings::LoadedKey>>>,
         store: Option<Store>,
         background_services: bool,
         window: &mut Window,
@@ -73,15 +71,14 @@ impl ChatApp {
             state.set_value(settings.instructions.clone(), window, cx);
             state
         });
-        let key_input = cx.new(|cx| {
-            InputState::new(window, cx).masked(true).placeholder(if key.is_some() {
-                "Paste a new key to replace the current one"
-            } else {
-                "sk-or-v1-…"
-            })
-        });
+        let api_keys = keys.unwrap_or_default();
+        let key_input =
+            cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("sk-or-v1-…"));
         let deepseek_key_input =
             cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("sk-…"));
+        let key_name_input = cx.new(|cx| InputState::new(window, cx).placeholder("Name"));
+        let deepseek_key_name_input = cx.new(|cx| InputState::new(window, cx).placeholder("Name"));
+        let key_rename_input = cx.new(|cx| InputState::new(window, cx).placeholder("Key name"));
         let local_url_input = cx.new(|cx| {
             let mut input = InputState::new(window, cx).placeholder(LOCAL_DEFAULT_URL);
             input.set_value(settings.local_base_url.clone(), window, cx);
@@ -283,12 +280,17 @@ impl ChatApp {
             }),
             cx.subscribe_in(&key_input, window, |this, _, ev: &InputEvent, window, cx| {
                 if let InputEvent::PressEnter { .. } = ev {
-                    this.save_key(Provider::OpenRouter, window, cx);
+                    this.add_key(Provider::OpenRouter, window, cx);
                 }
             }),
             cx.subscribe_in(&deepseek_key_input, window, |this, _, ev: &InputEvent, window, cx| {
                 if let InputEvent::PressEnter { .. } = ev {
-                    this.save_key(Provider::DeepSeek, window, cx);
+                    this.add_key(Provider::DeepSeek, window, cx);
+                }
+            }),
+            cx.subscribe_in(&key_rename_input, window, |this, _, ev: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter { .. } = ev {
+                    this.finish_key_rename(window, cx);
                 }
             }),
             cx.subscribe_in(&local_url_input, window, |this, _, ev: &InputEvent, window, cx| {
@@ -534,8 +536,6 @@ impl ChatApp {
             aether_driver::opencode::kill_lead_servers();
             async {}
         }));
-        let deepseek_key_status = key_status(Provider::DeepSeek, None);
-        let key_status = key_status(Provider::OpenRouter, key.as_ref().map(|(_, source)| *source));
         let mut app = Self {
             image_viewers: HashMap::new(),
             chat_id_highwater: 0,
@@ -593,11 +593,17 @@ impl ChatApp {
             show_usage_limits: false,
             model_prices: HashMap::new(),
             settings,
-            api_key: key.map(|(key, _)| key),
-            key_status,
-            deepseek_key: None,
-            deepseek_key_status,
+            api_keys,
+            key_failures: HashMap::new(),
+            key_usage: HashMap::new(),
+            key_name_input,
+            deepseek_key_name_input,
             deepseek_key_input,
+            key_rename: None,
+            key_rename_input,
+            key_remove: None,
+            key_error: None,
+            agy: Default::default(),
             local_url_input,
             page: Page::Chat,
             instructions,
@@ -613,7 +619,7 @@ impl ChatApp {
             pending_worktree_dialog: false,
             pending_worktree_dialog_base: None,
             models: Vec::new(),
-            probes: HashMap::from([(Provider::DeepSeek, deepseek_probe(false))]),
+            probes: HashMap::new(),
             probe_runs: HashMap::new(),
             branches: HashMap::new(),
             missing_folders: HashSet::new(),
@@ -763,6 +769,8 @@ impl ChatApp {
             ),
             _subscriptions: subscriptions,
         };
+        let has_deepseek = !app.keys(Provider::DeepSeek).is_empty();
+        app.probes.insert(Provider::DeepSeek, deepseek_probe(has_deepseek));
         app.workspace.persistence_enabled = background_services;
         app.workspace.windows.insert(0, window.window_handle());
         super::links::install_file_links(cx);

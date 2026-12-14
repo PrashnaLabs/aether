@@ -17,11 +17,12 @@ use gpui_kit::{
 use crate::app::{ChatApp, Page};
 use crate::workspace_popover::{POP_CONTEXT, PopBack, PopDown, PopUp, Stop, pop_step};
 
-const PROVIDERS: [Provider; 5] = [
+const PROVIDERS: [Provider; 6] = [
     Provider::Claude,
     Provider::Codex,
     Provider::Antigravity,
     Provider::OpenRouter,
+    Provider::DeepSeek,
     Provider::OpenCode,
 ];
 const DETAILS: usize = PROVIDERS.len();
@@ -121,14 +122,14 @@ fn capitalized(s: &str) -> String {
     chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
+/// API key cards lead with what the key has left, else what it spent today.
 fn balance(u: &PlanUsage) -> Option<String> {
-    let credits = u.limits.iter().find(|l| l.label == "Credits")?;
-    credits.reset_label.split_whitespace().next().map(str::to_string)
+    u.limits.first()?.reset_label.split_whitespace().next().map(str::to_string)
 }
 
 /// Used % (None when pay-as-you-go), reset or balance, short label.
 pub(super) fn gauge(p: Provider, u: &PlanUsage) -> Option<(Option<f32>, String, Option<String>)> {
-    if p == Provider::OpenRouter {
+    if matches!(p, Provider::OpenRouter | Provider::DeepSeek) {
         return Some((None, balance(u)?, None));
     }
     match headline(u) {
@@ -522,9 +523,14 @@ impl ChatApp {
                     view.update(cx, |this, cx| this.switch_account(p, owned, cx))
                 })
         };
-        Some(h_flex().flex_wrap().gap(px(4.)).children(
-            std::iter::once(chip(None)).chain(accounts.into_iter().map(|n| chip(Some(n)))),
-        ))
+        // agy has no login apart from its accounts: its own one joins the list when another is added
+        let default = (p != Provider::Antigravity).then(|| chip(None));
+        Some(
+            h_flex()
+                .flex_wrap()
+                .gap(px(4.))
+                .children(default.into_iter().chain(accounts.into_iter().map(|n| chip(Some(n))))),
+        )
     }
 
     fn usage_card(
@@ -535,7 +541,7 @@ impl ChatApp {
         view: &Entity<ChatApp>,
         cx: &App,
     ) -> Stateful<Div> {
-        let metered = p != Provider::OpenRouter;
+        let metered = !matches!(p, Provider::OpenRouter | Provider::DeepSeek);
         let theme = cx.theme();
         let (fg, muted) = (theme.foreground, theme.muted_foreground);
         let updated = self

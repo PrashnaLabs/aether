@@ -521,7 +521,7 @@ fn default_bottom_bar_hidden() -> Vec<String> {
 }
 
 fn default_bottom_bar_hidden_agents() -> Vec<Provider> {
-    vec![Provider::OpenRouter, Provider::OpenCode]
+    vec![Provider::OpenRouter, Provider::DeepSeek, Provider::OpenCode]
 }
 
 fn default_font_size() -> f32 {
@@ -906,6 +906,19 @@ impl Default for NotesSettings {
     }
 }
 
+/// A saved key for an API provider. The key itself lives in the system keychain.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ApiKey {
+    pub provider: Provider,
+    pub name: String,
+    /// Keychain account holding the key.
+    pub keychain: String,
+}
+
+/// Env naming the account folder an agy run signs in with; the driver swaps agy's login
+/// file for that folder's copy and never passes the variable on.
+pub const AGY_HOME_ENV: &str = "AETHER_AGY_HOME";
+
 /// A named login for one provider's CLI, kept in its own config dir.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Account {
@@ -1065,6 +1078,9 @@ pub struct Settings {
     /// Extra CLI logins, each a config dir the CLI keeps its own credentials in.
     #[serde(default)]
     pub accounts: Vec<Account>,
+    /// API provider keys in the order they're tried: a key that runs out hands over to the next.
+    #[serde(default)]
+    pub api_keys: Vec<ApiKey>,
     /// Account name in use per provider key; unlisted providers use the CLI's own login.
     #[serde(default)]
     pub default_accounts: BTreeMap<String, String>,
@@ -1150,6 +1166,7 @@ impl Settings {
         let var = match provider {
             Provider::Claude => "CLAUDE_CONFIG_DIR",
             Provider::Codex => "CODEX_HOME",
+            Provider::Antigravity => AGY_HOME_ENV,
             _ => return Vec::new(),
         };
         let dir = self.account_dir(provider);
@@ -1309,6 +1326,7 @@ impl Default for Settings {
             bottom_bar_hidden: default_bottom_bar_hidden(),
             bottom_bar_hidden_agents: default_bottom_bar_hidden_agents(),
             accounts: Vec::new(),
+            api_keys: Vec::new(),
             default_accounts: BTreeMap::new(),
             show_hooks: false,
             chat_detail: ChatDetail::Normal,

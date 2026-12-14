@@ -207,9 +207,9 @@ fn live_session_is_reused_and_seeded_only_once() {
     let s = cli_settings();
     let history = [historical(Role::User, "earlier", 0)];
     let first =
-        drain(&agent, agent.send("x", "hi".into(), vec![], &s, "", vec![], &history, &chat("")));
+        drain(&agent, agent.send("x", "hi".into(), vec![], &s, &[], vec![], &history, &chat("")));
     assert!(matches!(first.last(), Some(Update::Final(_))));
-    drain(&agent, agent.send("x", "again".into(), vec![], &s, "", vec![], &history, &chat("")));
+    drain(&agent, agent.send("x", "again".into(), vec![], &s, &[], vec![], &history, &chat("")));
     assert_eq!(spawns.load(Ordering::SeqCst), 1);
     let log = log.lock().unwrap();
     assert!(log[0].starts_with("prompt:") && log[0].contains("earlier") && log[0].contains("hi"));
@@ -222,7 +222,7 @@ fn resumed_session_is_not_seeded() {
     let history = [historical(Role::User, "earlier", 0)];
     drain(
         &agent,
-        agent.send("x", "hi".into(), vec![], &cli_settings(), "", vec![], &history, &chat("")),
+        agent.send("x", "hi".into(), vec![], &cli_settings(), &[], vec![], &history, &chat("")),
     );
     assert_eq!(log.lock().unwrap()[0], "prompt:hi");
 }
@@ -258,7 +258,7 @@ fn a_cli_that_loads_history_gets_it_natively_and_a_bare_prompt() {
     let history = [historical(Role::User, "earlier", 0), historical(Role::Assistant, "sure", 1)];
     drain(
         &agent,
-        agent.send("x", "hi".into(), vec![], &cli_settings(), "", vec![], &history, &chat("")),
+        agent.send("x", "hi".into(), vec![], &cli_settings(), &[], vec![], &history, &chat("")),
     );
     let log = log.lock().unwrap();
     assert!(
@@ -274,9 +274,12 @@ fn a_cli_that_loads_history_gets_it_natively_and_a_bare_prompt() {
 #[test]
 fn access_change_respawns() {
     let (agent, _, spawns) = fake_agent(true, Duration::from_secs(600));
-    drain(&agent, agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     let full = ChatSession { access: aether_core::AccessMode::Full, ..chat("") };
-    drain(&agent, agent.send("x", "b".into(), vec![], &cli_settings(), "", vec![], &[], &full));
+    drain(&agent, agent.send("x", "b".into(), vec![], &cli_settings(), &[], vec![], &[], &full));
     assert_eq!(spawns.load(Ordering::SeqCst), 2);
 }
 
@@ -284,7 +287,7 @@ fn access_change_respawns() {
 fn steer_into_a_running_turn_stays_in_its_reply() {
     let (agent, log, _) = fake_agent(true, Duration::from_secs(600));
     let s = cli_settings();
-    let old = agent.send("x", "hold".into(), vec![], &s, "", vec![], &[], &chat(""));
+    let old = agent.send("x", "hold".into(), vec![], &s, &[], vec![], &[], &chat(""));
     let fallback = agent.steer("more".into(), vec![], &s, &[], &chat(""));
     old.cancel.cancel();
     assert_eq!(
@@ -303,7 +306,7 @@ fn steer_into_a_running_turn_stays_in_its_reply() {
 fn late_steer_runs_as_its_own_reply() {
     let (agent, _, _) = fake_agent(true, Duration::from_secs(600));
     let s = cli_settings();
-    let old = agent.send("x", "hold".into(), vec![], &s, "", vec![], &[], &chat(""));
+    let old = agent.send("x", "hold".into(), vec![], &s, &[], vec![], &[], &chat(""));
     let fallback = agent.steer("late".into(), vec![], &s, &[], &chat(""));
     assert_eq!(drain(&agent, old).last(), Some(&Update::Final(String::new())));
     assert_eq!(
@@ -318,7 +321,7 @@ fn asks_outside_a_turn_open_a_side_turn() {
     let mut side = agent.side_updates().unwrap();
     drain(
         &agent,
-        agent.send("x", "late-ask".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")),
+        agent.send("x", "late-ask".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
     );
     let Some(SideUpdate::Turn(key, reply)) = agent.rt.block_on(side.next()) else { panic!() };
     assert_eq!(key, "1");
@@ -333,7 +336,7 @@ fn tool_updates_outside_a_turn_go_to_meta() {
     let mut side = agent.side_updates().unwrap();
     drain(
         &agent,
-        agent.send("x", "late-tool".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")),
+        agent.send("x", "late-tool".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
     );
     let Some(SideUpdate::Meta(_, update)) = agent.rt.block_on(side.next()) else { panic!() };
     let Update::Tool(call) = *update else { panic!() };
@@ -350,7 +353,7 @@ fn errors_outside_a_turn_arrive_as_warnings() {
     let mut side = agent.side_updates().unwrap();
     drain(
         &agent,
-        agent.send("x", "late-error".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")),
+        agent.send("x", "late-error".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
     );
     let Some(SideUpdate::Meta(_, update)) = agent.rt.block_on(side.next()) else { panic!() };
     assert_eq!(*update, Update::Warning("boom".into()));
@@ -382,7 +385,10 @@ fn stopping_a_side_turn_the_driver_never_started_ends_it() {
     let factory: Factory = Arc::new(|_, _, tx| Box::new(Idle(tx)));
     let agent = Agent::with_factory(factory, Duration::from_secs(600)).unwrap();
     let mut side = agent.side_updates().unwrap();
-    drain(&agent, agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     let Some(SideUpdate::Turn(_, reply)) = agent.rt.block_on(side.next()) else { panic!() };
     reply.cancel.cancel();
     let (done, got) = std::sync::mpsc::channel();
@@ -398,7 +404,7 @@ fn a_steer_into_an_orphan_side_turn_is_not_ended_by_its_stop() {
     let agent = Agent::with_factory(factory, Duration::from_secs(600)).unwrap();
     let mut side = agent.side_updates().unwrap();
     let s = cli_settings();
-    drain(&agent, agent.send("x", "a".into(), vec![], &s, "", vec![], &[], &chat("")));
+    drain(&agent, agent.send("x", "a".into(), vec![], &s, &[], vec![], &[], &chat("")));
     let Some(SideUpdate::Turn(..)) = agent.rt.block_on(side.next()) else { panic!() };
     let mut real = agent.steer("hold".into(), vec![], &s, &[], &chat(""));
     assert_eq!(agent.rt.block_on(real.updates.next()), Some(Update::Delta("hold".into())));
@@ -412,7 +418,7 @@ fn a_stop_the_driver_cannot_do_warns_in_the_turn() {
     let factory: Factory = Arc::new(|_, _, tx| Box::new(Idle(tx)));
     let agent = Agent::with_factory(factory, Duration::from_secs(600)).unwrap();
     let mut reply =
-        agent.send("x", "hold".into(), vec![], &cli_settings(), "", vec![], &[], &chat(""));
+        agent.send("x", "hold".into(), vec![], &cli_settings(), &[], vec![], &[], &chat(""));
     assert_eq!(agent.rt.block_on(reply.updates.next()), Some(Update::Delta("hold".into())));
     agent.stop_tool("1", "bg1");
     agent.stop_tool("nope", "bg1");
@@ -425,7 +431,7 @@ fn a_stop_the_driver_cannot_do_warns_in_the_turn() {
 #[test]
 fn a_stopped_turn_releases_its_holds() {
     let (agent, _, _) = fake_agent(true, Duration::ZERO);
-    let reply = agent.send("x", "ask".into(), vec![], &cli_settings(), "", vec![], &[], &chat(""));
+    let reply = agent.send("x", "ask".into(), vec![], &cli_settings(), &[], vec![], &[], &chat(""));
     reply.cancel.cancel();
     drain(&agent, reply);
     agent.reap();
@@ -436,7 +442,7 @@ fn a_stopped_turn_releases_its_holds() {
 fn an_open_ask_keeps_the_session_until_answered() {
     let (agent, _, _) = fake_agent(true, Duration::ZERO);
     let mut reply =
-        agent.send("x", "ask".into(), vec![], &cli_settings(), "", vec![], &[], &chat(""));
+        agent.send("x", "ask".into(), vec![], &cli_settings(), &[], vec![], &[], &chat(""));
     agent.rt.block_on(reply.updates.next());
     let Some(Update::Ask { id, .. }) = agent.rt.block_on(reply.updates.next()) else { panic!() };
     agent.live.lock().unwrap()["1"].turn.lock().unwrap().take();
@@ -451,7 +457,7 @@ fn an_open_ask_keeps_the_session_until_answered() {
 fn resolved_asks_reach_the_app_by_global_id() {
     let (agent, _, _) = fake_agent(true, Duration::from_secs(600));
     let mut reply =
-        agent.send("x", "resolve".into(), vec![], &cli_settings(), "", vec![], &[], &chat(""));
+        agent.send("x", "resolve".into(), vec![], &cli_settings(), &[], vec![], &[], &chat(""));
     agent.rt.block_on(reply.updates.next());
     let Some(Update::Ask { id, .. }) = agent.rt.block_on(reply.updates.next()) else { panic!() };
     assert_eq!(agent.rt.block_on(reply.updates.next()), Some(Update::AskResolved(id)));
@@ -466,7 +472,7 @@ fn a_wake_during_a_turn_stays_in_it() {
     let (agent, _, _) = fake_agent(true, Duration::from_secs(600));
     let mut side = agent.side_updates().unwrap();
     let reply =
-        agent.send("x", "hold-wake".into(), vec![], &cli_settings(), "", vec![], &[], &chat(""));
+        agent.send("x", "hold-wake".into(), vec![], &cli_settings(), &[], vec![], &[], &chat(""));
     reply.cancel.cancel();
     assert_eq!(
         drain(&agent, reply),
@@ -484,13 +490,13 @@ fn reaper_keeps_sessions_with_background_work() {
     let (agent, _, _) = fake_agent(true, Duration::ZERO);
     drain(
         &agent,
-        agent.send("x", "bg".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")),
+        agent.send("x", "bg".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
     );
     agent.reap();
     assert_eq!(agent.live.lock().unwrap().len(), 1);
     drain(
         &agent,
-        agent.send("x", "bg-done".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")),
+        agent.send("x", "bg-done".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
     );
     agent.reap();
     assert!(agent.live.lock().unwrap().is_empty());
@@ -500,7 +506,10 @@ fn reaper_keeps_sessions_with_background_work() {
 fn health_reports_pid_and_liveness() {
     let (agent, _, _) = fake_agent(true, Duration::from_secs(600));
     assert!(agent.health("1").is_none());
-    drain(&agent, agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     let h = agent.health("1").unwrap();
     assert_eq!((h.pid, h.alive), (Some(std::process::id()), true));
 }
@@ -509,7 +518,7 @@ fn health_reports_pid_and_liveness() {
 fn approvals_reach_the_driver_with_its_own_id() {
     let (agent, log, _) = fake_agent(true, Duration::from_secs(600));
     let mut reply =
-        agent.send("x", "ask".into(), vec![], &cli_settings(), "", vec![], &[], &chat(""));
+        agent.send("x", "ask".into(), vec![], &cli_settings(), &[], vec![], &[], &chat(""));
     agent.rt.block_on(reply.updates.next());
     let Some(Update::Ask { id, .. }) = agent.rt.block_on(reply.updates.next()) else { panic!() };
     agent.answer(id, Answer::Deny);
@@ -527,7 +536,7 @@ fn updates_sent_while_the_driver_starts_reach_the_first_reply() {
     let agent = Agent::with_factory(factory, Duration::from_secs(600)).unwrap();
     let out = drain(
         &agent,
-        agent.send("x", "hi".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")),
+        agent.send("x", "hi".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
     );
     assert_eq!(out[0], Update::Session("s".into()));
 }
@@ -535,7 +544,10 @@ fn updates_sent_while_the_driver_starts_reach_the_first_reply() {
 #[test]
 fn steer_while_idle_prompts_and_respawns_on_new_options() {
     let (agent, log, spawns) = fake_agent(true, Duration::from_secs(600));
-    drain(&agent, agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     drain(&agent, agent.steer("b".into(), vec![], &cli_settings(), &[], &chat("")));
     assert_eq!(spawns.load(Ordering::SeqCst), 1);
     let out =
@@ -549,14 +561,20 @@ fn steer_while_idle_prompts_and_respawns_on_new_options() {
 fn stale_asks_do_not_reach_a_reopened_session() {
     let (agent, log, _) = fake_agent(true, Duration::from_secs(600));
     let mut reply =
-        agent.send("x", "ask".into(), vec![], &cli_settings(), "", vec![], &[], &chat(""));
+        agent.send("x", "ask".into(), vec![], &cli_settings(), &[], vec![], &[], &chat(""));
     agent.rt.block_on(reply.updates.next());
     let Some(Update::Ask { id, .. }) = agent.rt.block_on(reply.updates.next()) else { panic!() };
     agent.close_session("1");
     drop(reply);
-    drain(&agent, agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     agent.answer(id, Answer::Deny);
-    drain(&agent, agent.send("x", "b".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "b".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     assert_eq!(*log.lock().unwrap(), ["prompt:ask", "prompt:a", "prompt:b"]);
 }
 
@@ -565,11 +583,11 @@ fn a_dead_driver_is_respawned_on_the_next_send() {
     let (agent, _, spawns) = fake_agent(true, Duration::from_secs(600));
     drain(
         &agent,
-        agent.send("x", "boom".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")),
+        agent.send("x", "boom".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
     );
     let out = drain(
         &agent,
-        agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")),
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
     );
     assert_eq!(out.last(), Some(&Update::Final("a".into())));
     assert_eq!(spawns.load(Ordering::SeqCst), 2);
@@ -587,12 +605,12 @@ fn a_driver_reporting_dead_is_rebuilt_with_the_latest_resume_id() {
     let agent = Agent::with_factory(factory, Duration::from_secs(600)).unwrap();
     drain(
         &agent,
-        agent.send("x", "die".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")),
+        agent.send("x", "die".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
     );
     let resumed = ChatSession { resume: "r1".into(), ..chat("") };
     let out = drain(
         &agent,
-        agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &resumed),
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &resumed),
     );
     assert_eq!(out.last(), Some(&Update::Final("a".into())));
     assert_eq!(*log.lock().unwrap(), ["spawn:", "prompt:die", "spawn:r1", "prompt:a"]);
@@ -602,7 +620,10 @@ fn a_driver_reporting_dead_is_rebuilt_with_the_latest_resume_id() {
 fn live_sessions_tracks_open_sessions() {
     let (agent, _, _) = fake_agent(true, Duration::from_secs(600));
     assert!(agent.live_sessions().is_empty());
-    drain(&agent, agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     let key = chat("").key;
     assert!(agent.live_sessions().contains(&key));
     agent.close_session(&key);
@@ -613,7 +634,7 @@ fn live_sessions_tracks_open_sessions() {
 fn idle_sessions_are_reaped_but_running_ones_kept() {
     let (agent, _, spawns) = fake_agent(true, Duration::ZERO);
     let mut running =
-        agent.send("x", "hold".into(), vec![], &cli_settings(), "", vec![], &[], &chat(""));
+        agent.send("x", "hold".into(), vec![], &cli_settings(), &[], vec![], &[], &chat(""));
     agent.rt.block_on(running.updates.next());
     agent.reap();
     assert_eq!(agent.live.lock().unwrap().len(), 1);
@@ -621,7 +642,10 @@ fn idle_sessions_are_reaped_but_running_ones_kept() {
     drain(&agent, running);
     agent.reap();
     assert!(agent.live.lock().unwrap().is_empty());
-    drain(&agent, agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     assert_eq!(spawns.load(Ordering::SeqCst), 2);
 }
 
@@ -670,8 +694,16 @@ fn cli_send_with_missing_binary_errors_not_panics() {
         claude_binary: "/definitely/not/here-xyz".into(),
         ..Settings::default()
     };
-    let Reply { mut updates, .. } =
-        agent.send("cli-missing", "hi".into(), vec![], &settings, "", vec![], &[], &missing_chat());
+    let Reply { mut updates, .. } = agent.send(
+        "cli-missing",
+        "hi".into(),
+        vec![],
+        &settings,
+        &[],
+        vec![],
+        &[],
+        &missing_chat(),
+    );
     let first = agent.rt.block_on(updates.next()).unwrap();
     assert!(matches!(first, Update::Error(ref e) if e.contains("claude")), "got {first:?}");
     assert!(agent.rt.block_on(updates.next()).is_none());
@@ -693,7 +725,7 @@ fn opencode_send_with_missing_binary_and_no_hub_errors_and_closes() {
         "hi".into(),
         vec![],
         &settings,
-        "",
+        &[],
         vec![],
         &[],
         &missing_chat(),
@@ -716,7 +748,7 @@ fn cli_prompt_lists_files_the_agent_cannot_take_inline() {
         ..Settings::default()
     };
     let files = vec![png("/x/a.png")];
-    drain(&agent, agent.send("x", "hi".into(), files, &s, "", vec![], &[], &chat("")));
+    drain(&agent, agent.send("x", "hi".into(), files, &s, &[], vec![], &[], &chat("")));
     assert_eq!(*log.lock().unwrap(), ["prompt:hi\n\nAttached files:\n- /x/a.png (image/png)"]);
 }
 
@@ -725,7 +757,7 @@ fn claude_takes_images_inline_on_prompt_and_steer() {
     let (agent, log, _) = fake_agent(true, Duration::from_secs(600));
     let s = cli_settings();
     let mut old =
-        agent.send("x", "hold".into(), vec![png("/x/a.png")], &s, "", vec![], &[], &chat(""));
+        agent.send("x", "hold".into(), vec![png("/x/a.png")], &s, &[], vec![], &[], &chat(""));
     agent.rt.block_on(old.updates.next());
     drain(&agent, agent.steer("more".into(), vec![png("/x/b.png")], &s, &[], &chat("")));
     assert_eq!(
@@ -762,7 +794,7 @@ fn a_title_sent_after_the_turn_reaches_the_side_channel() {
     assert!(agent.side_updates().is_none());
     let out = drain(
         &agent,
-        agent.send("x", "titled".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")),
+        agent.send("x", "titled".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
     );
     assert_eq!(out.last(), Some(&Update::Final("titled".into())));
     let Some(SideUpdate::Meta(key, update)) = agent.rt.block_on(side.next()) else { panic!() };
@@ -775,7 +807,7 @@ fn a_turn_the_cli_starts_itself_reaches_the_app_as_a_new_reply() {
     let mut side = agent.side_updates().unwrap();
     let out = drain(
         &agent,
-        agent.send("x", "wake".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")),
+        agent.send("x", "wake".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
     );
     assert_eq!(out, [Update::Delta("wake".into()), Update::Final("wake".into())]);
     let Some(SideUpdate::Turn(key, reply)) = agent.rt.block_on(side.next()) else { panic!() };
@@ -787,7 +819,7 @@ fn a_turn_the_cli_starts_itself_reaches_the_app_as_a_new_reply() {
 fn a_steer_that_misses_the_turn_streams_into_its_own_reply() {
     let (agent, log, _) = fake_agent(true, Duration::from_secs(600));
     let s = cli_settings();
-    let mut old = agent.send("x", "hold".into(), vec![], &s, "", vec![], &[], &chat(""));
+    let mut old = agent.send("x", "hold".into(), vec![], &s, &[], vec![], &[], &chat(""));
     assert_eq!(agent.rt.block_on(old.updates.next()), Some(Update::Delta("hold".into())));
     let new = agent.steer("late".into(), vec![], &s, &[], &chat(""));
     assert_eq!(agent.rt.block_on(old.updates.next()), Some(Update::Final(String::new())));
@@ -800,10 +832,10 @@ fn a_steer_that_misses_the_turn_streams_into_its_own_reply() {
 fn model_and_effort_switch_in_place_when_the_driver_can() {
     let (agent, log, spawns) = fake_agent(true, Duration::from_secs(600));
     let s = cli_settings();
-    drain(&agent, agent.send("x", "a".into(), vec![], &s, "", vec![], &[], &chat("")));
-    drain(&agent, agent.send("x", "b".into(), vec![], &s, "", vec![], &[], &chat("high")));
+    drain(&agent, agent.send("x", "a".into(), vec![], &s, &[], vec![], &[], &chat("")));
+    drain(&agent, agent.send("x", "b".into(), vec![], &s, &[], vec![], &[], &chat("high")));
     assert_eq!(spawns.load(Ordering::SeqCst), 1);
-    drain(&agent, agent.send("x", "c".into(), vec![], &s, "", vec![], &[], &chat("respawn")));
+    drain(&agent, agent.send("x", "c".into(), vec![], &s, &[], vec![], &[], &chat("respawn")));
     assert_eq!(spawns.load(Ordering::SeqCst), 2);
     let log = log.lock().unwrap();
     assert_eq!(log[1], "options::high");
@@ -845,10 +877,10 @@ fn only_the_first_driver_of_an_attach_reattaches() {
     let agent = Agent::with_factory(factory, Duration::from_secs(600)).unwrap();
     let s = cli_settings();
     agent.attach(&s, &chat(""), vec!["bg1".into()]);
-    drain(&agent, agent.send("x", "die".into(), vec![], &s, "", vec![], &[], &chat("")));
-    drain(&agent, agent.send("x", "a".into(), vec![], &s, "", vec![], &[], &chat("")));
+    drain(&agent, agent.send("x", "die".into(), vec![], &s, &[], vec![], &[], &chat("")));
+    drain(&agent, agent.send("x", "a".into(), vec![], &s, &[], vec![], &[], &chat("")));
     let other = ChatSession { key: "2".into(), ..chat("") };
-    drain(&agent, agent.send("x", "b".into(), vec![], &s, "", vec![], &[], &other));
+    drain(&agent, agent.send("x", "b".into(), vec![], &s, &[], vec![], &[], &other));
     assert_eq!(
         *log.lock().unwrap(),
         ["spawn:true:bg1", "prompt:die", "spawn:false:", "prompt:a", "spawn:false:", "prompt:b"]
@@ -883,7 +915,7 @@ fn a_prompt_that_beats_the_attach_drops_its_settle() {
     let agent = Agent::with_factory(factory, Duration::from_secs(600)).unwrap();
     let mut side = agent.side_updates().unwrap();
     agent.attach(&cli_settings(), &chat(""), vec![]);
-    let reply = agent.send("x", "hi".into(), vec![], &cli_settings(), "", vec![], &[], &chat(""));
+    let reply = agent.send("x", "hi".into(), vec![], &cli_settings(), &[], vec![], &[], &chat(""));
     open.send(()).unwrap();
     assert_eq!(drain(&agent, reply), [Update::Delta("hi".into()), Update::Final("hi".into())]);
     assert!(side.try_recv().is_err());
@@ -894,7 +926,7 @@ fn drivers_that_report_steers_are_not_marked_twice() {
     let (agent, _, _) = fake_agent(true, Duration::from_secs(600));
     let mut side = agent.side_updates().unwrap();
     let s = cli_settings();
-    let old = agent.send("x", "hold-reporter".into(), vec![], &s, "", vec![], &[], &chat(""));
+    let old = agent.send("x", "hold-reporter".into(), vec![], &s, &[], vec![], &[], &chat(""));
     agent.steer("more".into(), vec![], &s, &[], &chat(""));
     assert_eq!(
         drain(&agent, old),
@@ -904,17 +936,23 @@ fn drivers_that_report_steers_are_not_marked_twice() {
             Update::Final("more".into())
         ]
     );
-    drain(&agent, agent.send("x", "b".into(), vec![], &s, "", vec![], &[], &chat("")));
+    drain(&agent, agent.send("x", "b".into(), vec![], &s, &[], vec![], &[], &chat("")));
     assert!(side.try_recv().is_err(), "a second Steered opened a side turn");
 }
 
 #[test]
 fn stop_tool_and_notice_actions_reach_the_driver_in_order() {
     let (agent, log, _) = fake_agent(true, Duration::from_secs(600));
-    drain(&agent, agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     agent.stop_tool("1", "bg1");
     agent.notice_action("1", "trust-project");
-    drain(&agent, agent.send("x", "b".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "b".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     let log = log.lock().unwrap();
     let at = |l: &str| log.iter().position(|x| x == l).unwrap();
     assert!(
@@ -986,13 +1024,19 @@ fn side_question_needs_a_live_driver_that_takes_it() {
     });
     let agent = Agent::with_factory(factory, Duration::from_secs(600)).unwrap();
     assert!(agent.side_question("1", "q").is_none());
-    drain(&agent, agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     let reply = agent.side_question("1", "q").expect("live driver");
     let got: Vec<Update> = agent.rt.block_on(reply.updates.take(1).collect());
     assert_eq!(got, [Update::Final("re:q".into())]);
     agent.close_session("1");
     can.store(false, std::sync::atomic::Ordering::SeqCst);
-    drain(&agent, agent.send("x", "a".into(), vec![], &cli_settings(), "", vec![], &[], &chat("")));
+    drain(
+        &agent,
+        agent.send("x", "a".into(), vec![], &cli_settings(), &[], vec![], &[], &chat("")),
+    );
     let reply = agent.side_question("1", "q").expect("live session");
     let got: Vec<Update> = agent.rt.block_on(reply.updates.take(1).collect());
     assert_eq!(got[0], Update::Error(SIDE_UNSUPPORTED.into()));

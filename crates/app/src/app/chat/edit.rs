@@ -120,16 +120,26 @@ fn retain_sessions(chat: &mut Chat, from: usize) {
 impl ChatApp {
     /// Regenerates the last answer from the same question.
     pub(crate) fn retry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ix = self.active;
+        self.retry_chat(self.active, window, cx);
+    }
+
+    /// Sends chat `ix`'s last question again in place of its answer; false when it can't.
+    pub(in crate::app) fn retry_chat(
+        &mut self,
+        ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if self.locked(ix) || self.worktree_blocks_send(ix).is_some() {
-            return;
+            return false;
         }
         let root = &self.settings.workspace_root;
         let Some((user_ix, text, attachments)) = retry_request(&self.chats, ix, root) else {
-            return;
+            return false;
         };
         self.rewind(ix, user_ix, cx);
         self.submit(ix, text, attachments, window, cx);
+        true
     }
 
     /// Loads a sent message into the composer; sending replaces it and

@@ -140,7 +140,4 @@ fn deepseek_offers_its_models_and_waits_for_a_key() {
     let items = cli_items(Provider::DeepSeek, &probe.models, "");
     assert!(items.iter().all(|i| i.id != CLI_DEFAULT));
     assert_eq!(picker_value(Provider::DeepSeek, "", &items), aether_core::DEEPSEEK_DEFAULT_MODEL);
-    assert!(key_status(Provider::DeepSeek, None).contains("platform.deepseek.com"));
-    assert!(key_status(Provider::DeepSeek, Some(KeySource::Env)).contains("DEEPSEEK_API_KEY"));
-    assert!(key_status(Provider::OpenRouter, Some(KeySource::Env)).contains("OPENROUTER_API_KEY"));
 }
