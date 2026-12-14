@@ -4,9 +4,8 @@ use crate::agents_view::externally_locked;
 use crate::settings;
 use aether_agent::ModelInfo;
 use aether_agent::usage::{
-    PlanUsage, fetch_antigravity_plan_usage, fetch_claude_plan_usage, fetch_codex_plan_usage,
-    fetch_opencode_plan_usage, forget_claude_credentials, read_claude_credentials,
-    read_codex_token,
+    PlanUsage, fetch_claude_plan_usage, fetch_codex_plan_usage, fetch_opencode_plan_usage,
+    forget_claude_credentials, read_claude_credentials, read_codex_token,
 };
 use aether_core::{Appearance, CornerStyle, Provider, Role, Settings, Skill, effort_levels};
 use aether_driver::{CliModel, ProviderProbe, catalog::provider_label};
@@ -96,20 +95,7 @@ impl ChatApp {
                 })
                 .detach();
             }
-            Provider::Antigravity => {
-                let binary = self.settings.antigravity_binary.clone();
-                cx.spawn(async move |this, cx| {
-                    let usage =
-                        bg.spawn(async move { fetch_antigravity_plan_usage(&binary) }).await;
-                    if let Some(usage) = usage {
-                        let _ = this.update(cx, |this, cx| {
-                            this.store_plan_usage(Provider::Antigravity, usage);
-                            cx.notify();
-                        });
-                    }
-                })
-                .detach();
-            }
+            Provider::Antigravity => self.refresh_agy_usage(cx),
             Provider::OpenRouter | Provider::DeepSeek => self.refresh_key_usage(provider, cx),
             Provider::OpenCode => {
                 cx.spawn(async move |this, cx| {

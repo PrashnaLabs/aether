@@ -603,6 +603,7 @@ impl ChatApp {
             key_rename_input,
             key_remove: None,
             key_error: None,
+            agy: Default::default(),
             local_url_input,
             page: Page::Chat,
             instructions,

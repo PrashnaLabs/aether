@@ -915,6 +915,10 @@ pub struct ApiKey {
     pub keychain: String,
 }
 
+/// Env naming the account folder an agy run signs in with; the driver swaps agy's login
+/// file for that folder's copy and never passes the variable on.
+pub const AGY_HOME_ENV: &str = "AETHER_AGY_HOME";
+
 /// A named login for one provider's CLI, kept in its own config dir.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Account {
@@ -1162,6 +1166,7 @@ impl Settings {
         let var = match provider {
             Provider::Claude => "CLAUDE_CONFIG_DIR",
             Provider::Codex => "CODEX_HOME",
+            Provider::Antigravity => AGY_HOME_ENV,
             _ => return Vec::new(),
         };
         let dir = self.account_dir(provider);

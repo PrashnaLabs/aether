@@ -62,11 +62,21 @@ pub(crate) fn name_problem(keys: &[LoadedKey], name: &str) -> Option<String> {
 
 /// Moves `provider`'s saved key `name` one place up or down among that provider's keys.
 pub(crate) fn move_saved(keys: &mut [ApiKey], provider: Provider, name: &str, up: bool) -> bool {
-    let ours: Vec<usize> = (0..keys.len()).filter(|&i| keys[i].provider == provider).collect();
-    let Some(at) = ours.iter().position(|&i| keys[i].name == name) else { return false };
+    move_among(keys, |k| k.provider == provider, |k| k.name == name, up)
+}
+
+/// Moves the item `is_it` one place up or down among the items `ours` picks.
+pub(crate) fn move_among<T>(
+    items: &mut [T],
+    ours: impl Fn(&T) -> bool,
+    is_it: impl Fn(&T) -> bool,
+    up: bool,
+) -> bool {
+    let ours: Vec<usize> = (0..items.len()).filter(|&i| ours(&items[i])).collect();
+    let Some(at) = ours.iter().position(|&i| is_it(&items[i])) else { return false };
     let other = if up { at.checked_sub(1) } else { Some(at + 1) };
     let Some(&other) = other.and_then(|o| ours.get(o)) else { return false };
-    keys.swap(ours[at], other);
+    items.swap(ours[at], other);
     true
 }
 
@@ -119,7 +129,9 @@ impl ChatApp {
         cx: &mut Context<Self>,
     ) {
         self.key_failures.insert((provider, name), (failure, now_ms()));
-        self.show_active_key_usage(provider);
+        if provider.is_api() {
+            self.show_active_key_usage(provider);
+        }
         cx.notify();
     }
 

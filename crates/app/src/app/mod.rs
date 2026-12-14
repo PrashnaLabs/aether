@@ -37,6 +37,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{App, Context, Entity, FocusHandle, SharedString, Subscription, Window, px};
 
+mod agy_accounts;
 mod api_keys;
 pub(crate) use api_keys::key_hint;
 mod chat;
@@ -568,6 +569,8 @@ pub(crate) struct ChatApp {
     pub(crate) key_remove: Option<(Provider, String)>,
     /// Why the last add, rename or remove didn't go through.
     pub(crate) key_error: Option<(Provider, SharedString)>,
+    /// Antigravity's Google accounts: sign-in, quota and turns waiting to fail over.
+    pub(crate) agy: agy_accounts::AgyAccounts,
     pub(crate) local_url_input: Entity<InputState>,
     pub(crate) page: Page,
     pub(crate) instructions: Entity<TextareaState>,
