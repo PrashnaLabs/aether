@@ -400,6 +400,53 @@ fn expand_gap(key: SharedString, at: usize, gap: Gap, file: Option<PathBuf>, cx:
     .detach();
 }
 
+/// A diff line handed to a quote handler: its file, line number (the new
+/// side's, else the old one's) and its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LineQuote {
+    pub path: String,
+    pub line: Option<u32>,
+    pub text: String,
+}
+
+/// Called with the line whose Comment button was pressed.
+pub type OnQuote = Rc<dyn Fn(LineQuote, &mut Window, &mut App)>;
+
+/// `row` with a Comment button over its gutter, shown on hover, when there's a handler.
+fn quotable(
+    el: AnyElement,
+    on_quote: Option<&OnQuote>,
+    id: SharedString,
+    path: &SharedString,
+    row: &DiffRow,
+) -> AnyElement {
+    let (Some(on_quote), DiffRow::Line { old, new, text, .. }) = (on_quote, row) else {
+        return el;
+    };
+    let quote = LineQuote { path: path.to_string(), line: new.or(*old), text: text.to_string() };
+    let on_quote = on_quote.clone();
+    let at = quote.line.map(|n| format!(" {n}")).unwrap_or_default();
+    div()
+        .relative()
+        .group("diff-line")
+        .child(el)
+        .child(
+            div().absolute().top_0().left_0().h_full().flex().items_center().child(
+                crate::components::button(id)
+                    .ghost()
+                    .xsmall()
+                    .icon(Lucide::MessageSquarePlus)
+                    .opacity(0.)
+                    .group_hover("diff-line", |s| s.opacity(1.))
+                    .focus_visible(|s| s.opacity(1.))
+                    .accessibility_label(SharedString::from(format!("Comment on line{at}")))
+                    .tooltip("Comment on this line")
+                    .on_click(move |_, window, cx| on_quote(quote.clone(), window, cx)),
+            ),
+        )
+        .into_any_element()
+}
+
 /// A parsed diff in a bounded, scrollable box: a header with the path and
 /// totals, old/new line numbers when the hunk is positioned, word marks,
 /// syntax colour, unified or side-by-side, and gaps that expand from disk.
@@ -414,6 +461,7 @@ pub(crate) struct DiffView {
     on_open: Option<OnOpen>,
     capped: bool,
     bare: bool,
+    on_quote: Option<OnQuote>,
 }
 
 impl DiffView {
@@ -433,7 +481,14 @@ impl DiffView {
             on_open: None,
             capped: true,
             bare: false,
+            on_quote: None,
         }
+    }
+
+    /// A Comment button on each line, shown on hover, that hands the line to `handler`.
+    pub(crate) fn on_quote(mut self, handler: Option<OnQuote>) -> Self {
+        self.on_quote = handler;
+        self
     }
 
     /// Absolute path the gaps between hunks are read from.
@@ -696,15 +751,23 @@ impl RenderOnce for DiffView {
                     Split::Pair(l, r) => l.or(r).unwrap_or(0),
                 };
                 items.extend(gap_row(first));
-                items.push(match s {
+                let quoted = match s {
+                    Split::Full(ix) => ix,
+                    Split::Pair(l, r) => r.or(l).unwrap_or(0),
+                };
+                let el = match s {
                     Split::Full(ix) => look.row(&rows[ix], None, None, cx),
                     Split::Pair(l, r) => look.pair(&rows, &marks, &styles, (l, r), cx),
-                });
+                };
+                let id = SharedString::from(format!("{key}-quote-{quoted}"));
+                items.push(quotable(el, self.on_quote.as_ref(), id, &self.path, &rows[quoted]));
             }
         } else {
             for (ix, row) in rows.iter().enumerate() {
                 items.extend(gap_row(ix));
-                items.push(look.row(row, marks[ix].clone(), styles[ix].as_ref(), cx));
+                let el = look.row(row, marks[ix].clone(), styles[ix].as_ref(), cx);
+                let id = SharedString::from(format!("{key}-quote-{ix}"));
+                items.push(quotable(el, self.on_quote.as_ref(), id, &self.path, row));
             }
         }
 

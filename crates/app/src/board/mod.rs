@@ -1,5 +1,8 @@
+mod github;
 pub(crate) mod model;
 mod view;
+
+pub(crate) use github::PrInfo;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -179,10 +182,15 @@ impl ChatApp {
             text.truncate(cut);
             text.push('…');
         }
+        self.board_note_linked(chat, format!("agent {chat}"), text);
+    }
+
+    /// Adds a note signed `by` to every card chat `chat` is linked to.
+    pub(crate) fn board_note_linked(&mut self, chat: i64, by: String, text: String) {
         let now = now_ms();
         let ids: Vec<i64> = self.cards.iter().filter(|c| c.linked(chat)).map(|c| c.id).collect();
         for card in self.cards.iter_mut().filter(|c| ids.contains(&c.id)) {
-            card.notes.push(Note { at: now, by: format!("agent {chat}"), text: text.clone() });
+            card.notes.push(Note { at: now, by: by.clone(), text: text.clone() });
             card.updated_at = now;
         }
         for id in ids {
@@ -225,6 +233,7 @@ impl ChatApp {
         self.board_selected = Some(id);
         self.board_title.update(cx, |s, cx| s.set_value(title, window, cx));
         self.board_body.update(cx, |s, cx| s.set_value(body, window, cx));
+        self.fetch_card_pr(id, cx);
         cx.notify();
     }
 

@@ -93,15 +93,12 @@ impl ChatApp {
 
     fn open_script_form(&mut self, ix: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         let script = ix.and_then(|i| self.pop_project_scripts(&self.pop_where()).get(i).cloned());
-        let script = script.unwrap_or(ProjectScript {
-            name: String::new(),
-            command: String::new(),
-            on_new_worktree: false,
-        });
+        let script = script.unwrap_or_default();
         let pop = &mut self.workspace_pop;
         pop.script_name.update(cx, |s, cx| s.set_value(script.name, window, cx));
         pop.script_cmd.update(cx, |s, cx| s.set_value(script.command, window, cx));
         pop.script_setup = script.on_new_worktree;
+        pop.script_after_turn = script.after_turn;
         self.pop_view(PopView::Script(ix), window, cx);
     }
 
@@ -114,7 +111,7 @@ impl ChatApp {
         };
         let name = pop.script_name.read(cx).value().trim().to_string();
         let name = if name.is_empty() { script_default_name(&command) } else { name };
-        let on_new_worktree = pop.script_setup;
+        let (on_new_worktree, after_turn) = (pop.script_setup, pop.script_after_turn);
         let list = self.settings.project_scripts.get(&key).map_or(&[][..], Vec::as_slice);
         if script_name_taken(list, &name, edit) {
             self.workspace_pop.error = Some(format!("A script named {name} already exists").into());
@@ -126,7 +123,7 @@ impl ChatApp {
         }
         self.update_settings(cx, |s| {
             let list = s.project_scripts.entry(key).or_default();
-            let script = ProjectScript { name, command, on_new_worktree };
+            let script = ProjectScript { name, command, on_new_worktree, after_turn };
             match edit.filter(|&i| i < list.len()) {
                 Some(i) => list[i] = script,
                 None => list.push(script),
@@ -240,6 +237,7 @@ impl ChatApp {
                             ),
                     )
                     .when(script.on_new_worktree, |r| r.child(chip("on new worktree", cx)))
+                    .when(script.after_turn, |r| r.child(chip("after agent turns", cx)))
                     .child(
                         div()
                             .id(("pop-script-more-slot", i))
@@ -318,6 +316,19 @@ impl ChatApp {
                         .checked(pop.script_setup)
                         .on_click(cx.listener(|this, checked: &bool, _, cx| {
                             this.workspace_pop.script_setup = *checked;
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+            div()
+                .px(px(10.))
+                .py(px(4.))
+                .child(
+                    Checkbox::new("pop-script-after-turn")
+                        .label("Run after each agent turn that changes files, as a check")
+                        .checked(pop.script_after_turn)
+                        .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                            this.workspace_pop.script_after_turn = *checked;
                             cx.notify();
                         })),
                 )

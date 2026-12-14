@@ -12,7 +12,7 @@ use gpui_kit::{
 use crate::app::ChatApp;
 
 mod branch;
-mod gh;
+pub(crate) mod gh;
 mod model;
 mod remote;
 mod rows;
@@ -43,6 +43,7 @@ pub(crate) struct WorkspacePopover {
     pub(crate) branches: Option<(PathBuf, Result<Branches, SharedString>)>,
     pub(crate) publish_name: Entity<InputState>,
     pub(crate) script_setup: bool,
+    pub(crate) script_after_turn: bool,
     pub(crate) publish_private: bool,
     pub(crate) publishing: bool,
     pub(crate) gh_checking: bool,
@@ -64,6 +65,7 @@ impl WorkspacePopover {
             branches: None,
             publish_name: input(""),
             script_setup: false,
+            script_after_turn: false,
             publish_private: true,
             publishing: false,
             gh_checking: false,

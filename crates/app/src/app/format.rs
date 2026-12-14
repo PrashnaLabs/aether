@@ -79,20 +79,56 @@ pub(crate) fn cost_text(micros: u64, estimated: bool) -> Option<String> {
 }
 
 /// The chat as Markdown: title plus each turn's text. Empty drafts are skipped.
-pub(crate) fn chat_markdown(chat: &Chat) -> String {
+/// Tool output kept per call in an export.
+const EXPORT_TOOL_TAIL: usize = 400;
+
+/// The chat as Markdown: each turn, an agent's tool calls, each reply's cost and the total.
+pub(crate) fn chat_markdown(chat: &Chat, prices: &HashMap<String, (f64, f64)>) -> String {
     let mut md = format!("# {}\n", chat.title);
+    let agent = if chat.provider.is_api() { "Aether" } else { chat.provider.label() };
+    let total: u64 = chat.messages.iter().map(|m| reply_spend(m, prices).0).sum();
+    if let Some(total) = cost_text(total, false) {
+        md.push_str(&format!("\nSpend: {total}\n"));
+    }
     for m in &chat.messages {
-        if m.text.trim().is_empty() {
+        let tools: Vec<String> = m
+            .steps
+            .iter()
+            .filter_map(|s| match s {
+                aether_core::Step::Tool(call) => super::chat::tool_record(call, EXPORT_TOOL_TAIL),
+                _ => None,
+            })
+            .collect();
+        if m.text.trim().is_empty() && tools.is_empty() {
             continue;
         }
-        md.push_str(match m.role {
-            Role::User => "\n## You\n\n",
-            Role::Assistant => "\n## Aether\n\n",
-        });
-        md.push_str(m.text.trim());
-        md.push('\n');
+        match m.role {
+            Role::User => md.push_str("\n## You\n\n"),
+            Role::Assistant => md.push_str(&format!("\n## {agent}\n\n")),
+        }
+        if !tools.is_empty() {
+            md.push_str(&tools.join("\n"));
+            md.push_str("\n\n");
+        }
+        if !m.text.trim().is_empty() {
+            md.push_str(m.text.trim());
+            md.push('\n');
+        }
+        let (micros, estimated) = reply_spend(m, prices);
+        if let Some(cost) = cost_text(micros, estimated).filter(|_| m.role == Role::Assistant) {
+            md.push_str(&format!("\n_Cost: {cost}_\n"));
+        }
     }
     md
+}
+
+/// Dollars spent across `chats`, as text; `None` when nothing was.
+pub(crate) fn spend_text<'a>(
+    chats: impl IntoIterator<Item = &'a Chat>,
+    prices: &HashMap<String, (f64, f64)>,
+) -> Option<String> {
+    let spent: f64 = chats.into_iter().map(|c| chat_spend(c, prices)).sum();
+    (spent > 0.).then(|| format_cost(spent))
 }
 
 /// A save-dialog name derived from the title; falls back to `chat.md`.

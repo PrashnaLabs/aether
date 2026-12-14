@@ -45,6 +45,21 @@ pub(in crate::app) fn offer_selection(
 }
 
 impl ChatApp {
+    /// Puts `text` in the active chat's composer, after anything already typed,
+    /// and focuses it; the user reviews it and sends.
+    pub(crate) fn add_to_composer(
+        &mut self,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let typed = self.composer.read(cx).value().trim_end().to_string();
+        let value = if typed.is_empty() { text.to_string() } else { format!("{typed}\n\n{text}") };
+        self.composer.update(cx, |s, cx| s.set_value(value, window, cx));
+        self.focus_composer(window, cx);
+        cx.notify();
+    }
+
     fn show_selection_bar(&mut self, at: Point<Pixels>, text: &str, cx: &mut Context<Self>) {
         let chat = self.chats[self.active].id;
         self.selection_bar = (!text.is_empty()).then(|| (chat, at, text.to_string().into()));
