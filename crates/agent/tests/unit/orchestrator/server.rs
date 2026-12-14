@@ -159,6 +159,19 @@ fn socket_directory_is_private_and_shared_parent_is_unchanged() {
 
 #[cfg(unix)]
 #[test]
+fn unix_listener_starts_before_config_directory_exists() {
+    let dir = std::env::temp_dir().join(format!("ao-first-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let p = dir.join("aether/orch/o.sock");
+    let (tx, _rx) = futures::channel::mpsc::unbounded();
+    listen(&p, Default::default(), tx, pend())
+        .expect("first-run orchestrator must create its directory");
+    assert!(connect(&p).is_ok());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
 fn unsafe_existing_socket_directory_is_rejected_without_chmod() {
     use std::os::unix::fs::PermissionsExt;
     let p = sock("public");
