@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/demo.gif" width="900" alt="Two coding agents working side by side in Aether, each in its own pane">
+  <img src="docs/assets/demo.gif" width="900" alt="Claude Code and OpenCode working side by side in Aether on the same project, sped up 4x">
 </p>
 
 ## Install
