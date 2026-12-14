@@ -183,3 +183,58 @@ jobs:
           notes="docs/releases/$GITHUB_REF_NAME.md"
           [[ -f "$notes" ]] && flags+=(--notes-file "$notes")
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+
+  # Moves aether-site's downloads to the new release and has Claude update its docs, then
+  # pushes to its main branch, which deploys. See scripts/update_site_docs.py.
+  site-docs:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check secrets
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SITE_TOKEN: ${{ secrets.SITE_TOKEN }}
+        run: |
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && [ -n "$SITE_TOKEN" ] && exit 0
+          echo "::error::Set the CLAUDE_CODE_OAUTH_TOKEN and SITE_TOKEN secrets to update aether-site"
+          exit 1
+      # No credentials are left in either checkout: Claude can read both.
+      - uses: actions/checkout@v4
+        with:
+          path: aether
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: PrashnaLabs/aether-site
+          token: ${{ secrets.SITE_TOKEN }}
+          path: site
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Install site dependencies and Claude Code
+        run: |
+          npm ci --prefix site
+          npm install -g @anthropic-ai/claude-code@2.1.346
+      - name: Update aether-site
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 aether/scripts/update_site_docs.py "$GITHUB_REF_NAME" site
+      - name: Push aether-site
+        working-directory: site
+        env:
+          SITE_TOKEN: ${{ secrets.SITE_TOKEN }}
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo "aether-site is already up to date"; exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "docs(release): update for $GITHUB_REF_NAME"
+          remote="https://x-access-token:${SITE_TOKEN}@github.com/PrashnaLabs/aether-site.git"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            pull -q --rebase "$remote" main
+          git push -q "$remote" HEAD:main
