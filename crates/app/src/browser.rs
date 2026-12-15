@@ -733,7 +733,25 @@ impl Browser {
                     self.set_url(url, cx);
                 }
                 Native::Title(title) => self.title = title,
-                Native::NewWindow(url) => self.open_url(url, cx),
+                Native::NewWindow(url) => {
+                    if !open_in::web_url(&url) {
+                        continue;
+                    }
+                    let Some(bundle) = self
+                        .selected_browser
+                        .and_then(|ix| self.browsers.get(ix))
+                        .map(|b| b.bundle.clone())
+                    else {
+                        continue;
+                    };
+                    let task = cx
+                        .background_executor()
+                        .spawn(async move { open_in::open_url(&bundle, &url) });
+                    cx.spawn(async move |_, _| {
+                        let _ = task.await;
+                    })
+                    .detach();
+                }
                 Native::CycleTab(previous) => {
                     if self.native_visible(cx) {
                         cx.emit(CycleBrowserTab(previous));
