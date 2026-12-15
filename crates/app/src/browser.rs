@@ -307,7 +307,11 @@ mod host {
             #[allow(unsafe_code)]
             unsafe {
                 use objc2_foundation::{NSPoint, NSRect, NSSize};
-                let parent = self.container.superview().expect("browser container parent");
+                let Some(parent) = self.container.superview() else {
+                    // The owning window is closing; nothing left to place.
+                    self.last_bounds.set(None);
+                    return;
+                };
                 self.container.setFrame(NSRect::new(
                     NSPoint::new(left as f64, parent.bounds().size.height - bottom as f64),
                     NSSize::new(width as f64, height as f64),
@@ -399,6 +403,16 @@ mod host {
 
         pub fn focus_parent(&self) {
             let _ = self.webview.focus_parent();
+        }
+    }
+
+    impl Drop for Host {
+        fn drop(&mut self) {
+            // Dropping the webview leaves the extra container in the window, where
+            // it keeps its frame and swallows clicks over whatever is drawn there.
+            let _ = self.webview.set_visible(false);
+            #[cfg(target_os = "macos")]
+            self.container.removeFromSuperview();
         }
     }
 }
@@ -749,7 +763,12 @@ impl Browser {
 
     /// Drops the page and its native view, back to the empty start state.
     fn unload(&mut self, cx: &mut Context<Self>) {
-        self.host = None;
+        if let Some(host) = self.host.take() {
+            host.set_visible(false);
+            // A hidden WKWebView keeps its native first responder; give keys back.
+            host.focus_parent();
+            drop(host);
+        }
         self.queue.borrow_mut().clear();
         self.pending = None;
         self.url.clear();
