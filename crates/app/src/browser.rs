@@ -580,6 +580,8 @@ impl Browser {
             cx.notify();
             return;
         }
+        // A failed Host::create leaves error set, which stops sync() from retrying.
+        self.error = None;
         self.url = url.clone();
         self.loading = true;
         self.open_error = None;
