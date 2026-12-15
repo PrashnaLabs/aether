@@ -455,6 +455,8 @@ pub(crate) struct Browser {
     queue: Rc<RefCell<VecDeque<Native>>>,
     /// Page to open once the view exists; it is made on first navigation.
     pending: Option<String>,
+    /// Focus the native page once the view exists after an Enter with no host yet.
+    focus_page: bool,
     url: String,
     title: String,
     loading: bool,
@@ -498,6 +500,9 @@ impl Browser {
                     window.blur(cx);
                     if let Some(host) = &this.host {
                         host.focus();
+                    } else if this.pending.is_some() {
+                        // The view is created later in sync(); focus it there.
+                        this.focus_page = true;
                     }
                 }
                 InputEvent::Focus => {
@@ -544,6 +549,7 @@ impl Browser {
             host: None,
             queue: Rc::default(),
             pending: None,
+            focus_page: false,
             url: String::new(),
             title: String::new(),
             loading: false,
@@ -683,6 +689,10 @@ impl Browser {
                 Ok(host) => {
                     host.set_bounds(bounds);
                     host.set_visible(visible);
+                    if self.focus_page {
+                        host.focus();
+                        self.focus_page = false;
+                    }
                     self.host = Some(Rc::new(host));
                     #[cfg(target_os = "linux")]
                     self.pump_gtk(cx);
