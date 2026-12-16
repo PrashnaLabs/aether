@@ -131,19 +131,55 @@ enum Native {
     Started(String),
     Finished(String),
     Title(String),
-    /// `window.open` and `target=_blank`: opened in this same view.
+    /// `window.open` and `target=_blank`: opened in an external browser.
     NewWindow(String),
     CycleTab(bool),
+    LocationChanged,
 }
 
 pub(crate) struct CycleBrowserTab(pub bool);
 
-fn tab_shortcut_message(message: &str) -> Option<bool> {
+#[derive(Debug, PartialEq, Eq)]
+enum IpcMessage {
+    CycleTab(bool),
+    LocationChanged,
+}
+
+fn parse_ipc_message(message: &str) -> Option<IpcMessage> {
     match message {
-        "aether:previous-tab" => Some(true),
-        "aether:next-tab" => Some(false),
+        "aether:previous-tab" => Some(IpcMessage::CycleTab(true)),
+        "aether:next-tab" => Some(IpcMessage::CycleTab(false)),
+        "aether:location-changed" => Some(IpcMessage::LocationChanged),
         _ => None,
     }
+}
+
+/// Compares URLs treating an empty root path with or without a trailing `/`
+/// (e.g. `https://example.com` vs `https://example.com/`) as the same URL.
+fn same_url(a: &str, b: &str) -> bool {
+    fn split(u: &str) -> Option<(&str, &str, &str)> {
+        let (scheme, rest) = u.split_once("://")?;
+        let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let (host, tail) = rest.split_at(end);
+        let tail = if tail.is_empty() { "/" } else { tail };
+        Some((scheme, host, tail))
+    }
+    if a == b {
+        return true;
+    }
+    let (Some((sa, ha, ta)), Some((sb, hb, tb))) = (split(a), split(b)) else {
+        return false;
+    };
+    if !sa.eq_ignore_ascii_case(sb) || !ha.eq_ignore_ascii_case(hb) {
+        return false;
+    }
+    ta == tb
+        || (ta.starts_with(['?', '#']) && tb.strip_prefix('/') == Some(ta))
+        || (tb.starts_with(['?', '#']) && ta.strip_prefix('/') == Some(tb))
+}
+
+fn drop_pending_load_events(queue: &RefCell<VecDeque<Native>>) {
+    queue.borrow_mut().retain(|ev| matches!(ev, Native::NewWindow(_) | Native::CycleTab(_)));
 }
 
 /// The platform webview behind a uniform surface.
@@ -190,7 +226,7 @@ mod host {
                     notify();
                 }
             };
-            let (on_load, on_title, on_window, on_shortcut) =
+            let (on_load, on_title, on_window, on_ipc) =
                 (push.clone(), push.clone(), push.clone(), push);
             let modifier = if cfg!(target_os = "macos") {
                 "e.metaKey && !e.ctrlKey"
@@ -209,6 +245,24 @@ mod host {
                 }}, true);
             "#
             );
+            // Same-document navigation (pushState / replaceState / popstate / hashchange)
+            // never fires PageLoadEvent, so notify Rust to read the main frame's URL.
+            let same_doc = r#"
+                (() => {
+                    if (window !== window.top) return;
+                    const report = () => window.ipc.postMessage('aether:location-changed');
+                    for (const method of ['pushState', 'replaceState']) {
+                        const orig = history[method];
+                        history[method] = function() {
+                            const res = orig.apply(this, arguments);
+                            report();
+                            return res;
+                        };
+                    }
+                    window.addEventListener('popstate', report);
+                    window.addEventListener('hashchange', report);
+                })();
+            "#;
             let builder = WebViewBuilder::new();
             // WebView2 already sends Edge's own UA
             #[cfg(not(windows))]
@@ -224,10 +278,15 @@ mod host {
                 .with_accept_first_mouse(true)
                 // Native page focus bypasses GPUI's keymap; forward only tab cycling.
                 .with_initialization_script_for_main_only(shortcuts, false)
-                .with_ipc_handler(move |request| {
-                    if let Some(previous) = super::tab_shortcut_message(request.body()) {
-                        on_shortcut(Native::CycleTab(previous));
+                .with_initialization_script(same_doc)
+                .with_ipc_handler(move |request| match super::parse_ipc_message(request.body()) {
+                    Some(super::IpcMessage::CycleTab(previous)) => {
+                        on_ipc(Native::CycleTab(previous));
                     }
+                    Some(super::IpcMessage::LocationChanged) => {
+                        on_ipc(Native::LocationChanged);
+                    }
+                    None => {}
                 })
                 .with_on_page_load_handler(move |event, url| {
                     on_load(match event {
@@ -273,6 +332,7 @@ mod host {
                 unsafe {
                     let parent = wk.superview().expect("webview parent");
                     container.setClipsToBounds(true);
+                    container.setHidden(true);
                     parent.addSubview(&container);
                     wk.removeFromSuperview();
                     container.addSubview(&wk);
@@ -307,7 +367,11 @@ mod host {
             #[allow(unsafe_code)]
             unsafe {
                 use objc2_foundation::{NSPoint, NSRect, NSSize};
-                let parent = self.container.superview().expect("browser container parent");
+                let Some(parent) = self.container.superview() else {
+                    // The owning window is closing; nothing left to place.
+                    self.last_bounds.set(None);
+                    return;
+                };
                 self.container.setFrame(NSRect::new(
                     NSPoint::new(left as f64, parent.bounds().size.height - bottom as f64),
                     NSSize::new(width as f64, height as f64),
@@ -350,6 +414,10 @@ mod host {
 
         pub fn load(&self, url: &str) {
             let _ = self.webview.load_url(url);
+        }
+
+        pub fn url(&self) -> Option<String> {
+            self.webview.url().ok()
         }
 
         pub fn reload(&self) {
@@ -401,6 +469,16 @@ mod host {
             let _ = self.webview.focus_parent();
         }
     }
+
+    impl Drop for Host {
+        fn drop(&mut self) {
+            // Dropping the webview leaves the extra container in the window, where
+            // it keeps its frame and swallows clicks over whatever is drawn there.
+            let _ = self.webview.set_visible(false);
+            #[cfg(target_os = "macos")]
+            self.container.removeFromSuperview();
+        }
+    }
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
@@ -427,6 +505,9 @@ mod host {
         pub fn set_bounds(&self, _: Bounds<Pixels>) {}
         pub fn set_visible(&self, _: bool) {}
         pub fn load(&self, _: &str) {}
+        pub fn url(&self) -> Option<String> {
+            None
+        }
         pub fn reload(&self) {}
         pub fn eval(&self, _: &str) {}
         pub fn devtools(&self) {}
@@ -441,9 +522,21 @@ pub(crate) struct Browser {
     queue: Rc<RefCell<VecDeque<Native>>>,
     /// Page to open once the view exists; it is made on first navigation.
     pending: Option<String>,
+    /// Focus the native page once the view exists after an Enter with no host yet.
+    focus_page: bool,
     url: String,
     title: String,
     loading: bool,
+    /// Previous/in-flight URLs superseded by `open_url`. Until the new load
+    /// reports, load events matching these URLs belong to the old navigation
+    /// and are ignored by `drain`.
+    superseded: Vec<String>,
+    /// Set when the user clicks Stop so a queued/in-flight `Started` for the
+    /// cancelled load cannot re-enable the spinner.
+    stopped: bool,
+    /// Force-sync the address bar on the next render even if focused (e.g.
+    /// when a chat/notes link opens the browser tab right after focusing it).
+    sync_address: bool,
     /// Why the native view couldn't be made, shown in its place.
     error: Option<String>,
     /// Whether the owner wants the view on screen this frame.
@@ -480,10 +573,15 @@ impl Browser {
                 InputEvent::PressEnter { .. } => {
                     let raw = input.read(cx).value().to_string();
                     this.go(&raw, cx);
-                    // Native webview focus does not clear GPUI's focused input.
-                    window.blur(cx);
+                    if this.host.is_some() || this.pending.is_some() {
+                        // Native webview focus does not clear GPUI's focused input.
+                        window.blur(cx);
+                    }
                     if let Some(host) = &this.host {
                         host.focus();
+                    } else if this.pending.is_some() {
+                        // The view is created later in sync(); focus it there.
+                        this.focus_page = true;
                     }
                 }
                 InputEvent::Focus => {
@@ -530,9 +628,13 @@ impl Browser {
             host: None,
             queue: Rc::default(),
             pending: None,
+            focus_page: false,
             url: String::new(),
             title: String::new(),
             loading: false,
+            superseded: Vec::new(),
+            stopped: false,
+            sync_address: false,
             error: None,
             shown: false,
             covered: false,
@@ -566,9 +668,23 @@ impl Browser {
             cx.notify();
             return;
         }
-        self.url = url.clone();
+        // A failed Host::create leaves error set, which stops sync() from retrying.
+        self.error = None;
+        let prev = std::mem::replace(&mut self.url, url.clone());
+        self.title.clear();
         self.loading = true;
+        self.stopped = false;
         self.open_error = None;
+        self.sync_address = true;
+        drop_pending_load_events(&self.queue);
+        self.superseded.retain(|s| !same_url(s, &url));
+        if self.host.is_some()
+            && !prev.is_empty()
+            && !same_url(&prev, &url)
+            && !self.superseded.iter().any(|s| same_url(s, &prev))
+        {
+            self.superseded.push(prev);
+        }
         match &self.host {
             Some(host) => host.load(&url),
             None => self.pending = Some(url),
@@ -667,6 +783,10 @@ impl Browser {
                 Ok(host) => {
                     host.set_bounds(bounds);
                     host.set_visible(visible);
+                    if self.focus_page {
+                        host.focus();
+                        self.focus_page = false;
+                    }
                     self.host = Some(Rc::new(host));
                     #[cfg(target_os = "linux")]
                     self.pump_gtk(cx);
@@ -674,6 +794,7 @@ impl Browser {
                 Err(error) => {
                     self.error = Some(error);
                     self.loading = false;
+                    self.focus_page = false;
                     cx.notify();
                 }
             }
@@ -711,15 +832,74 @@ impl Browser {
         for event in events {
             match event {
                 Native::Started(url) => {
-                    self.loading = true;
+                    // While a load opened by `open_url` has not yet committed,
+                    // ignore Started events for the superseded page(s).
+                    if self.superseded.iter().any(|s| same_url(s, &url)) {
+                        continue;
+                    }
+                    self.superseded.clear();
+                    if self.stopped && same_url(&url, &self.url) {
+                        // A queued/in-flight Started for the load Stop cancelled —
+                        // leave the spinner off.
+                        self.stopped = false;
+                    } else {
+                        self.stopped = false;
+                        if !same_url(&url, &self.url) {
+                            // Webview-initiated navigation replaces the page: drop
+                            // the old page's error banner and title.
+                            self.open_error = None;
+                            self.title.clear();
+                        }
+                        self.loading = true;
+                    }
                     self.set_url(url, cx);
                 }
                 Native::Finished(url) => {
+                    if self.superseded.iter().any(|s| same_url(s, &url)) {
+                        continue;
+                    }
+                    self.superseded.clear();
+                    self.stopped = false;
                     self.loading = false;
                     self.set_url(url, cx);
                 }
-                Native::Title(title) => self.title = title,
-                Native::NewWindow(url) => self.open_url(url, cx),
+                Native::Title(title) => {
+                    if self.superseded.is_empty() {
+                        self.title = title;
+                    }
+                }
+                Native::LocationChanged => {
+                    if self.superseded.is_empty()
+                        && let Some(host) = &self.host
+                        && let Some(url) = host.url()
+                        && navigable(&url)
+                    {
+                        if !same_url(&url, &self.url) {
+                            self.open_error = None;
+                        }
+                        self.set_url(url, cx);
+                    }
+                }
+                Native::NewWindow(url) => {
+                    if !open_in::web_url(&url) {
+                        continue;
+                    }
+                    let Some(bundle) = self
+                        .selected_browser
+                        .and_then(|ix| self.browsers.get(ix))
+                        .map(|b| b.bundle.clone())
+                    else {
+                        cx.open_url(&url);
+                        continue;
+                    };
+                    let task = cx
+                        .background_executor()
+                        .spawn(async move { open_in::open_url(&bundle, &url) });
+                    cx.spawn(async move |_, _| {
+                        let _ = task.await;
+                    })
+                    .detach();
+                }
                 Native::CycleTab(previous) => {
                     if self.native_visible(cx) {
                         cx.emit(CycleBrowserTab(previous));
@@ -739,19 +919,29 @@ impl Browser {
     }
 
     /// Mirrors the page's address into the field unless the user is typing.
-    fn show_url(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let shown = display_url(&self.url).to_string();
+        let force = std::mem::take(&mut self.sync_address);
         let typing = self.address.read(cx).focus_handle(cx).is_focused(window);
-        if !typing && self.address.read(cx).value().as_ref() != shown {
+        if (force || !typing) && self.address.read(cx).value().as_ref() != shown {
             self.address.update(cx, |input, cx| input.set_value(shown, window, cx));
         }
     }
 
     /// Drops the page and its native view, back to the empty start state.
     fn unload(&mut self, cx: &mut Context<Self>) {
-        self.host = None;
+        if let Some(host) = self.host.take() {
+            host.set_visible(false);
+            // A hidden WKWebView keeps its native first responder; give keys back.
+            host.focus_parent();
+            drop(host);
+        }
         self.queue.borrow_mut().clear();
         self.pending = None;
+        self.focus_page = false;
+        self.superseded.clear();
+        self.stopped = false;
+        self.sync_address = true;
         self.url.clear();
         self.title.clear();
         self.loading = false;
@@ -919,6 +1109,8 @@ impl Render for Browser {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.script("window.stop()");
                         this.loading = false;
+                        this.stopped = true;
+                        drop_pending_load_events(&this.queue);
                         cx.notify();
                     }))
             } else {
@@ -930,6 +1122,9 @@ impl Render for Browser {
                     .tooltip("Reload")
                     .on_click(cx.listener(|this, _, _, _| {
                         if let Some(host) = &this.host {
+                            this.stopped = false;
+                            this.superseded.clear();
+                            drop_pending_load_events(&this.queue);
                             host.reload();
                         }
                     }))
