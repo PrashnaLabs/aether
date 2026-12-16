@@ -7,6 +7,7 @@ fn item(id: &str, name: &str, detail: &str) -> ModelItem {
         detail: detail.into(),
         default: false,
         description: "".into(),
+        stats: ModelStats::default(),
     }
 }
 

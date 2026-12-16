@@ -58,6 +58,7 @@ gpui_kit::assets::icon_assets!(
         PanelRight,
         PanelBottom,
         PanelTop,
+        ArrowUpDown,
         PanelRightOpen,
         PanelRightClose,
         PictureInPicture2,

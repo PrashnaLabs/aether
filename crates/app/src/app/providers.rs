@@ -9,7 +9,9 @@ use aether_agent::usage::{
 };
 use aether_core::{Appearance, CornerStyle, Provider, Role, Settings, Skill, effort_levels};
 use aether_driver::{CliModel, ProviderProbe, catalog::provider_label};
-use aether_ui::{Busy, CLI_DEFAULT, ModelItem, ProviderModels, busy_placeholder, favorite_key};
+use aether_ui::{
+    Busy, CLI_DEFAULT, ModelItem, ModelStats, ProviderModels, busy_placeholder, favorite_key,
+};
 use gpui_kit::{Context, SharedString, Window};
 
 use super::{Chat, ChatApp, apply_font_size, apply_look, chat_cwd, now_ms};
@@ -186,6 +188,12 @@ impl ChatApp {
                     .iter()
                     .filter_map(|m| Some((m.id.clone(), (m.prompt_price?, m.completion_price?))))
                     .collect();
+                // `:batch`, `:free` and the like are priced apart from the model a CLI runs
+                this.model_stats = models
+                    .iter()
+                    .filter(|m| !m.id.contains(':'))
+                    .map(|m| (stat_key(&m.id), model_stats(m)))
+                    .collect();
                 this.models = models.iter().map(openrouter_item).collect();
                 this.sync_selector(cx);
             })
@@ -274,6 +282,7 @@ impl ChatApp {
                 p,
                 self.probes.get(&p).map_or(&[], |probe| &probe.models),
                 &initial_model(&self.settings, p),
+                &self.model_stats,
             ),
         }
     }
@@ -819,7 +828,12 @@ pub(crate) fn picker_value(provider: Provider, model: &str, items: &[ModelItem])
 }
 
 /// A CLI's catalog rows, plus its last-picked model and a `Default` row when none is flagged.
-fn cli_items(provider: Provider, models: &[CliModel], custom: &str) -> Vec<ModelItem> {
+fn cli_items(
+    provider: Provider,
+    models: &[CliModel],
+    custom: &str,
+    stats: &HashMap<String, ModelStats>,
+) -> Vec<ModelItem> {
     let mut items: Vec<ModelItem> = models
         .iter()
         .map(|m| ModelItem {
@@ -828,6 +842,10 @@ fn cli_items(provider: Provider, models: &[CliModel], custom: &str) -> Vec<Model
             detail: detail(&m.provider, provider.label()).into(),
             default: m.default,
             description: m.description.clone().into(),
+            stats: stats
+                .get(&stat_key(if m.upstream.is_empty() { &m.id } else { &m.upstream }))
+                .copied()
+                .unwrap_or_default(),
         })
         .collect();
     if !custom.is_empty() && !items.iter().any(|item| item.id == custom) {
@@ -841,6 +859,7 @@ fn cli_items(provider: Provider, models: &[CliModel], custom: &str) -> Vec<Model
             detail,
             default: false,
             description: "".into(),
+            stats: ModelStats::default(),
         };
         items.insert(0, row);
     }
@@ -864,6 +883,25 @@ fn openrouter_item(m: &ModelInfo) -> ModelItem {
         detail: detail(&provider_label(provider), "OpenRouter").into(),
         default: false,
         description: "".into(),
+        stats: model_stats(m),
+    }
+}
+
+/// Routers such as `openrouter/auto` price by the model they pick and report `-1`.
+fn model_stats(m: &ModelInfo) -> ModelStats {
+    let price = m.prompt_price.zip(m.completion_price).filter(|&(i, o)| i >= 0. && o >= 0.);
+    ModelStats { score: m.score, price }
+}
+
+/// One key for a model across catalogues: `anthropic/claude-opus-5.5`, Claude's
+/// `claude-opus-5-5` and `claude-opus-5-5-20260101` all read `claude-opus-5-5`.
+fn stat_key(id: &str) -> String {
+    let id = id.rsplit('/').next().unwrap_or(id).to_ascii_lowercase().replace(['.', '_', ' '], "-");
+    match id.rsplit_once('-') {
+        Some((stem, date)) if date.len() == 8 && date.bytes().all(|b| b.is_ascii_digit()) => {
+            stem.into()
+        }
+        _ => id,
     }
 }
 

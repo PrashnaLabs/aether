@@ -553,6 +553,8 @@ pub(crate) struct ChatApp {
     pub(crate) show_usage_limits: bool,
     /// Dollars per token per model, from OpenRouter's model list.
     pub(crate) model_prices: HashMap<String, (f64, f64)>,
+    /// Benchmark and price per `stat_key` of OpenRouter's model ids, for the selector's sort.
+    pub(crate) model_stats: HashMap<String, aether_ui::ModelStats>,
     pub(crate) settings: Settings,
     /// API keys per provider, in the order they're tried.
     pub(crate) api_keys: HashMap<Provider, Vec<crate::settings::LoadedKey>>,

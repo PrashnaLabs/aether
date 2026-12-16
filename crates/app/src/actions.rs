@@ -2,6 +2,7 @@ use aether_ui::{
     AGENT_SELECTOR_CONTEXT, BRANCH_SELECT_CONTEXT, CHOICE_MENU_CONTEXT, ChoiceConfirm,
     ChoiceDismiss, ChoiceDown, ChoiceUp, SelectConfirm, SelectDismiss, SelectNext, SelectPrev,
     SelectorConfirm, SelectorDismiss, SelectorNext, SelectorNextTab, SelectorPrev, SelectorPrevTab,
+    SelectorSort,
 };
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::{Action, App, AsKeystroke, KeyBinding, actions};
@@ -221,6 +222,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-tab", SelectorPrevTab, field),
         KeyBinding::new("enter", SelectorConfirm, field),
         KeyBinding::new("escape", SelectorDismiss, field),
+        KeyBinding::new("alt-s", SelectorSort, field),
         KeyBinding::new("enter", SelectorConfirm, panel),
         KeyBinding::new("escape", SelectorDismiss, panel),
     ]);

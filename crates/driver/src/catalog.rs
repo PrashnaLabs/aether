@@ -46,6 +46,8 @@ pub struct CliModel {
     pub context: Option<u64>,
     /// Effort levels this model takes; `None` when the CLI doesn't say.
     pub efforts: Option<Vec<String>>,
+    /// Vendor model id behind an alias id, such as Claude's `opus`; empty when `id` is one.
+    pub upstream: String,
 }
 
 const LIST_TIMEOUT: Duration = Duration::from_secs(20);
@@ -640,6 +642,7 @@ fn parse_claude_models(reply: &Value) -> Vec<CliModel> {
                         .map(|l| l.iter().filter_map(|e| text(e).map(String::from)).collect())
                         .unwrap_or_default(),
                 ),
+                upstream: text(&m["resolvedModel"]).unwrap_or_default().into(),
             })
         })
         .collect()
@@ -665,6 +668,7 @@ fn parse_pi_models(models: &Value, state: &Value) -> Vec<CliModel> {
                 description: String::new(),
                 context: m["contextWindow"].as_u64(),
                 efforts: Some(pi_efforts(m)),
+                upstream: String::new(),
             })
         })
         .collect()
@@ -717,6 +721,7 @@ fn parse_opencode_models(
                 efforts: m["variants"]
                     .as_array()
                     .map(|v| v.iter().filter_map(|v| text(&v["id"]).map(String::from)).collect()),
+                upstream: String::new(),
             })
         })
         .collect();

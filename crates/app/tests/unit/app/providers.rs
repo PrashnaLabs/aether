@@ -12,11 +12,11 @@ fn cli_model(id: &str, default: bool) -> CliModel {
 
 #[test]
 fn default_row_means_no_model_flag() {
-    let opencode = cli_items(Provider::OpenCode, &[cli_model("a/b", false)], "");
+    let opencode = cli_items(Provider::OpenCode, &[cli_model("a/b", false)], "", &HashMap::new());
     assert_eq!(picker_value(Provider::OpenCode, "", &opencode), CLI_DEFAULT);
     assert_eq!(stored_model(Provider::OpenCode, CLI_DEFAULT), "");
     let flagged = [cli_model("opus", false), cli_model("default", true)];
-    let claude = cli_items(Provider::Claude, &flagged, "");
+    let claude = cli_items(Provider::Claude, &flagged, "", &HashMap::new());
     assert_eq!(picker_value(Provider::Claude, "", &claude), "default");
     assert_eq!(picker_value(Provider::Claude, "opus", &claude), "opus");
     assert_eq!(picker_value(Provider::OpenRouter, "a/b", &[]), "a/b");
@@ -31,7 +31,7 @@ fn default_row_means_no_model_flag() {
 #[test]
 fn cli_items_name_their_source_and_add_default_and_custom_rows() {
     let models = [cli_model("opus", false), cli_model("sonnet", false)];
-    let items = cli_items(Provider::Claude, &models, "my-model");
+    let items = cli_items(Provider::Claude, &models, "my-model", &HashMap::new());
     let ids: Vec<&str> = items.iter().map(|i| i.id.as_ref()).collect();
     assert_eq!(ids, [CLI_DEFAULT, "my-model", "opus", "sonnet"]);
     assert_eq!(items[0].detail, "Claude Code config");
@@ -39,7 +39,7 @@ fn cli_items_name_their_source_and_add_default_and_custom_rows() {
     assert_eq!(items[2].name, "OPUS");
     assert_eq!(items[2].detail, "Anthropic · Claude Code");
     let flagged = [cli_model("opus", false), cli_model("default", true)];
-    let items = cli_items(Provider::Claude, &flagged, "opus");
+    let items = cli_items(Provider::Claude, &flagged, "opus", &HashMap::new());
     let ids: Vec<&str> = items.iter().map(|i| i.id.as_ref()).collect();
     assert_eq!(ids, ["opus", "default"]);
     assert!(items[1].default);
@@ -53,11 +53,40 @@ fn openrouter_rows_show_names_under_their_upstream_provider() {
         context_length: None,
         prompt_price: None,
         completion_price: None,
+        score: None,
     };
     let item = openrouter_item(&info);
     assert_eq!((item.id.as_ref(), item.name.as_ref()), ("openai/gpt-5", "OpenAI: GPT-5"));
     assert_eq!(item.detail, "OpenAI · OpenRouter");
     assert!(!item.default);
+}
+
+#[test]
+fn cli_rows_take_stats_of_their_openrouter_twin() {
+    assert_eq!(stat_key("anthropic/claude-opus-5.5"), "claude-opus-5-5");
+    assert_eq!(stat_key("claude-haiku-4-5-20251001"), "claude-haiku-4-5");
+    assert_eq!(stat_key("openai/GPT-5.6-terra"), "gpt-5-6-terra");
+    let info = ModelInfo {
+        id: "anthropic/claude-opus-5.5".into(),
+        name: "Claude Opus 5.5".into(),
+        context_length: None,
+        prompt_price: Some(4e-6),
+        completion_price: Some(2e-5),
+        score: Some(59.),
+    };
+    let stats = HashMap::from([(stat_key(&info.id), model_stats(&info))]);
+    let mut alias = cli_model("opus", false);
+    alias.upstream = "claude-opus-5-5".into();
+    let pi = cli_model("anthropic/claude-opus-5-5", false);
+    let items = cli_items(Provider::Claude, &[alias, pi, cli_model("sonnet", true)], "", &stats);
+    let want = ModelStats { score: Some(59.), price: Some((4e-6, 2e-5)) };
+    assert_eq!(
+        [items[0].stats, items[1].stats, items[2].stats],
+        [want, want, ModelStats::default()]
+    );
+    assert_eq!(openrouter_item(&info).stats, want);
+    let router = ModelInfo { prompt_price: Some(-1.), completion_price: Some(-1.), ..info };
+    assert_eq!(model_stats(&router).price, None);
 }
 
 #[test]
@@ -67,13 +96,14 @@ fn detail_names_a_provider_once_when_upstream_is_the_source() {
     assert_eq!(detail("opencode", "OpenCode"), "opencode");
     let mut model = cli_model("big-pickle", false);
     model.provider = "OpenCode".into();
-    assert_eq!(cli_items(Provider::OpenCode, &[model], "")[1].detail, "OpenCode");
+    assert_eq!(cli_items(Provider::OpenCode, &[model], "", &HashMap::new())[1].detail, "OpenCode");
     let info = ModelInfo {
         id: "openrouter/auto".into(),
         name: "Auto Router".into(),
         context_length: None,
         prompt_price: None,
         completion_price: None,
+        score: None,
     };
     assert_eq!(openrouter_item(&info).detail, "OpenRouter");
 }
@@ -137,7 +167,7 @@ fn deepseek_offers_its_models_and_waits_for_a_key() {
     let probe = deepseek_probe(false);
     assert!(!probe.installed);
     assert!(deepseek_probe(true).installed);
-    let items = cli_items(Provider::DeepSeek, &probe.models, "");
+    let items = cli_items(Provider::DeepSeek, &probe.models, "", &HashMap::new());
     assert!(items.iter().all(|i| i.id != CLI_DEFAULT));
     assert_eq!(picker_value(Provider::DeepSeek, "", &items), aether_core::DEEPSEEK_DEFAULT_MODEL);
 }

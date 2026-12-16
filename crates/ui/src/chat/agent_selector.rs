@@ -36,7 +36,8 @@ actions!(
         SelectorPrevTab,
         SelectorNextTab,
         SelectorConfirm,
-        SelectorDismiss
+        SelectorDismiss,
+        SelectorSort
     ]
 );
 
@@ -149,6 +150,71 @@ pub fn visible_rows(
     }
 }
 
+/// Model list order, cycled by the sort button beside the search field.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModelSort {
+    /// The catalogue's own order.
+    #[default]
+    Catalog,
+    /// Highest benchmark score first; the cheaper of equal scores first.
+    Benchmark,
+    /// Cheapest per token first; the higher score of equal prices first.
+    Cost,
+}
+
+impl ModelSort {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Catalog => "Default",
+            Self::Benchmark => "Benchmark",
+            Self::Cost => "Cost",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Catalog => Self::Benchmark,
+            Self::Benchmark => Self::Cost,
+            Self::Cost => Self::Catalog,
+        }
+    }
+}
+
+/// Orders `rows` by `sort`; rows without the sorted number keep their order, last.
+pub fn sort_rows(rows: &mut [(Provider, ModelItem)], sort: ModelSort) {
+    let key = |m: &ModelItem| {
+        let (score, cost) = (m.stats.score, m.stats.blended());
+        match sort {
+            ModelSort::Catalog => None,
+            ModelSort::Benchmark => score.map(|s| (-s, cost.unwrap_or(f64::INFINITY))),
+            ModelSort::Cost => cost.map(|c| (c, -score.unwrap_or(f64::NEG_INFINITY))),
+        }
+    };
+    if sort == ModelSort::Catalog {
+        return;
+    }
+    rows.sort_by(|(_, a), (_, b)| match (key(a), key(b)) {
+        (Some(a), Some(b)) => a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)),
+        (a, b) => a.is_none().cmp(&b.is_none()),
+    });
+}
+
+/// Dollars per million tokens: `$3`, `$0.15`.
+fn per_million(per_token: f64) -> String {
+    let text = format!("{:.2}", per_token * 1e6);
+    format!("${}", text.trim_end_matches('0').trim_end_matches('.'))
+}
+
+/// Score and `$in / $out` per million tokens for a sorted row; `–` where unknown.
+pub fn stats_text(item: &ModelItem) -> (String, String) {
+    let score = item.stats.score.map_or("–".into(), |s| format!("{s:.0}"));
+    let price = item
+        .stats
+        .price
+        .map_or("–".into(), |(i, o)| format!("{} / {}", per_million(i), per_million(o)));
+    (score, price)
+}
+
 /// Moves the highlight by `delta`, wrapping; from none, down lands first and up last.
 pub fn next_highlight(current: Option<usize>, len: usize, delta: isize) -> Option<usize> {
     if len == 0 {
@@ -197,6 +263,7 @@ pub struct AgentSelectorState {
     query: Entity<InputState>,
     highlight: Option<usize>,
     rows: Vec<(Provider, ModelItem)>,
+    sort: ModelSort,
     open: bool,
     form: bool,
     trigger: TriggerBounds,
@@ -230,6 +297,7 @@ impl AgentSelectorState {
             query,
             highlight: None,
             rows: Vec::new(),
+            sort: ModelSort::default(),
             open: false,
             form: false,
             trigger: TriggerBounds::default(),
@@ -298,6 +366,7 @@ impl AgentSelectorState {
         let query = self.query.read(cx).value();
         let key = self.highlight.and_then(|ix| self.rows.get(ix)).map(|(p, m)| (*p, m.id.clone()));
         self.rows = visible_rows(self.tab, &query, self.lock(), &self.favorites, &self.providers);
+        sort_rows(&mut self.rows, self.sort);
         // by identity: unstarring in Favorites or a catalogue landing shifts indices
         self.highlight =
             key.and_then(|(p, id)| self.rows.iter().position(|(rp, m)| *rp == p && m.id == id));
@@ -375,6 +444,16 @@ impl AgentSelectorState {
         self.tab = tab;
         self.highlight = None;
         self.query.update(cx, |q, cx| q.set_value("", window, cx));
+        self.refresh(cx);
+        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+    }
+
+    fn cycle_sort(&mut self, cx: &mut Context<Self>) {
+        if self.form {
+            return;
+        }
+        self.sort = self.sort.next();
+        self.highlight = None;
         self.refresh(cx);
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
     }
@@ -590,6 +669,20 @@ impl AgentSelectorState {
             .when(current, |r| {
                 r.child(Icon::new(IconName::Check).small().flex_none().text_color(theme.primary))
             })
+            // fixed width beside the star, so the numbers line up under tags and checks
+            .when(self.sort != ModelSort::Catalog, |r| {
+                let (score, price) = stats_text(&item);
+                r.child(
+                    v_flex()
+                        .w(px(84.))
+                        .flex_none()
+                        .items_end()
+                        .gap_0p5()
+                        .text_xs()
+                        .child(div().text_color(theme.foreground).child(score))
+                        .child(div().text_color(theme.muted_foreground).child(price)),
+                )
+            })
             .child(star)
     }
 
@@ -642,6 +735,7 @@ impl Render for AgentSelectorState {
                 cx.listener(|this, _: &SelectorConfirm, window, cx| this.confirm(window, cx)),
             )
             .on_action(cx.listener(|this, _: &SelectorDismiss, window, cx| this.close(window, cx)))
+            .on_action(cx.listener(|this, _: &SelectorSort, _, cx| this.cycle_sort(cx)))
             .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close(window, cx)))
             .overflow_hidden()
             .corner(rems(0.5))
@@ -801,12 +895,44 @@ impl Render for AgentSelectorState {
                     .flex_1()
                     .min_w_0()
                     .child(
-                        div().p_2().border_b_1().border_color(cx.theme().border).child(
-                            field(&self.query)
-                                .small()
-                                .icon(IconName::Search)
-                                .aria_label("Search models"),
-                        ),
+                        h_flex()
+                            .p_2()
+                            .gap_1()
+                            .border_b_1()
+                            .border_color(cx.theme().border)
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    field(&self.query)
+                                        .small()
+                                        .icon(IconName::Search)
+                                        .aria_label("Search models"),
+                                ),
+                            )
+                            .when(!self.form, |row| {
+                                row.child(
+                                    crate::components::button("selector-sort")
+                                        .ghost()
+                                        .small()
+                                        .flex_none()
+                                        // like the rail: keys act from the search field (⌥S)
+                                        .tab_stop(false)
+                                        .icon(gpui_kit::assets::IconName::ArrowUpDown)
+                                        .label(self.sort.label())
+                                        .accessibility_label(format!(
+                                            "Sort models: {}",
+                                            self.sort.label()
+                                        ))
+                                        .tooltip(
+                                            "Sort by benchmark or cost (⌥S). Score: Artificial \
+                                             Analysis Intelligence Index. Price: dollars per \
+                                             million input / output tokens. Both via OpenRouter.",
+                                        )
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.cycle_sort(cx);
+                                            this.query.focus_handle(cx).focus(window, cx);
+                                        })),
+                                )
+                            }),
                     )
                     .child(
                         div()
