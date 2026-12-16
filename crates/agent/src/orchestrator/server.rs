@@ -25,13 +25,10 @@ pub(crate) fn listen(
 ) -> std::io::Result<()> {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        use std::os::unix::fs::PermissionsExt;
+        // The orchestrator starts before the store creates the config directory.
         let dir = path.parent().ok_or_else(|| std::io::Error::other("no socket directory"))?;
-        match std::fs::DirBuilder::new().mode(0o700).create(dir) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e),
-        }
+        aether_core::create_private_dir(dir)?;
         let metadata = std::fs::symlink_metadata(dir)?;
         if !metadata.is_dir() || metadata.permissions().mode() & 0o777 != 0o700 {
             return Err(std::io::Error::other("socket directory must be private (0700)"));
