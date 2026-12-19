@@ -14,18 +14,10 @@ use gpui_kit::{
     div, prelude::*, px, relative,
 };
 
-use crate::app::{ChatApp, Page};
+use crate::app::{ChatApp, METERED, Page};
 use crate::workspace_popover::{POP_CONTEXT, PopBack, PopDown, PopUp, Stop, pop_step};
 
-const PROVIDERS: [Provider; 6] = [
-    Provider::Claude,
-    Provider::Codex,
-    Provider::Antigravity,
-    Provider::OpenRouter,
-    Provider::DeepSeek,
-    Provider::OpenCode,
-];
-const DETAILS: usize = PROVIDERS.len();
+const DETAILS: usize = METERED.len();
 const ROWS: usize = DETAILS + 1;
 
 pub(crate) struct UsagePop {
@@ -185,7 +177,7 @@ fn is_narrow(window: &Window) -> bool {
 }
 
 fn slot(p: Provider) -> usize {
-    PROVIDERS.iter().position(|&q| q == p).unwrap_or_default()
+    METERED.iter().position(|&q| q == p).unwrap_or_default()
 }
 
 fn pct_text(id: String, pct: f32, cx: &App) -> Div {
@@ -262,7 +254,7 @@ impl ChatApp {
     }
 
     fn shown(&self) -> Vec<(Provider, &PlanUsage, (Option<f32>, String, Option<String>))> {
-        PROVIDERS
+        METERED
             .iter()
             .filter_map(|&p| {
                 let u = self.provider_plan_usages.get(&p)?;

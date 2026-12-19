@@ -91,6 +91,17 @@ pub(crate) enum Page {
 pub(crate) const CLIS: [Provider; 5] =
     [Provider::Claude, Provider::Codex, Provider::Pi, Provider::OpenCode, Provider::Antigravity];
 
+/// Providers that report plan usage (quota, credits), in the order the status bar shows them.
+/// The API ones (`Provider::is_api`) have no CLI probe; their key is what makes them configured.
+pub(crate) const METERED: [Provider; 6] = [
+    Provider::Claude,
+    Provider::Codex,
+    Provider::Antigravity,
+    Provider::OpenRouter,
+    Provider::DeepSeek,
+    Provider::OpenCode,
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum ChatViewMode {
     #[default]
