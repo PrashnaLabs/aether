@@ -1,6 +1,7 @@
 //! Several Google accounts for Antigravity. agy signs in through one file, so every new agy
 //! run uses the account picked for new runs. When a turn runs that account out of quota,
-//! the next account in the user's order takes over and the turn is sent again.
+//! the next account in the user's order takes over and the turn is sent again. Claude and
+//! Codex accounts, which are in `accounts`, hand over the same way.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
@@ -11,8 +12,8 @@ use std::time::Duration;
 
 use aether_agent::usage::{PlanUsage, fetch_antigravity_plan_usage};
 use aether_core::{
-    Account, KeyFailure, MutexExt, Notice, NoticeKind, Provider, Update, create_private_dir,
-    home_dir,
+    Account, KeyFailure, Message, MutexExt, Notice, NoticeKind, NoticeState, Provider, Step,
+    Update, create_private_dir, home_dir,
 };
 use aether_driver::agy_accounts::{accounts_root, login_command, login_url, save_current};
 use futures::StreamExt;
@@ -35,6 +36,27 @@ pub(crate) struct AgyAccounts {
     /// Chats whose run ran an account out of quota, with the run and that account; the
     /// turn is sent again on the next account when the run ends.
     spent: HashMap<i64, (u64, String)>,
+    /// The last run of each Claude or Codex chat, and the account it started on; empty for
+    /// the CLI's default login.
+    ran: HashMap<i64, (u64, String)>,
+}
+
+/// What an agent is told when the account behind it ran out halfway through its work.
+const CARRY_ON: &str = "Your last reply stopped because the account ran out of quota. Another \
+    account is in use now. Check what is already done, then carry on from there.";
+
+/// Whether `reply` failed on its account's usage limit.
+fn hit_limit(reply: &Message) -> bool {
+    let rejected = |s: &Step| {
+        matches!(s, Step::Notice(n)
+            if n.kind == NoticeKind::RateLimit && n.state == NoticeState::Failed)
+    };
+    reply.failed && reply.steps.iter().any(rejected)
+}
+
+/// How `account` reads in a message; the default login has no name.
+fn account_title(account: &str) -> &str {
+    if account.is_empty() { "the default login" } else { account }
 }
 
 struct AgyLogin {
@@ -87,9 +109,19 @@ impl ChatApp {
         agy.map(|a| a.name.clone()).collect()
     }
 
-    fn agy_resting(&self, email: &str) -> bool {
-        let failed = self.key_failures.get(&(AGY, email.to_string()));
+    /// Whether account `name` ran out of quota a short while ago.
+    pub(super) fn account_resting(&self, provider: Provider, name: &str) -> bool {
+        let failed = self.key_failures.get(&(provider, name.to_string()));
         failed.is_some_and(|&(f, at)| !due_again(f, at, now_ms()))
+    }
+
+    /// Remembers the account chat `ix`'s `run` starts on, as the user can switch meanwhile.
+    pub(in crate::app) fn note_account(&mut self, ix: usize, run: u64) {
+        let (id, provider) = (self.chats[ix].id, self.chats[ix].provider);
+        if matches!(provider, Provider::Claude | Provider::Codex) {
+            let account = self.settings.active_account(provider).map(|a| a.name.clone());
+            self.agy.ran.insert(id, (run, account.unwrap_or_default()));
+        }
     }
 
     fn agy_active(&self, email: &str) -> bool {
@@ -112,33 +144,87 @@ impl ChatApp {
 
     /// Sends chat `ix`'s turn again on the next account when its `run` ran its account out
     /// of quota; false when it didn't or there's no account left, so the error stands.
-    pub(in crate::app) fn agy_fail_over(
+    pub(in crate::app) fn fail_over(
         &mut self,
         ix: usize,
         run: u64,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some((spent_run, spent)) = self.agy.spent.remove(&self.chats[ix].id) else {
-            return false;
+        let (id, provider) = (self.chats[ix].id, self.chats[ix].provider);
+        let limited = self.chats[ix].messages.last().is_some_and(hit_limit);
+        let spent = match provider {
+            AGY => self.agy.spent.remove(&id),
+            Provider::Claude | Provider::Codex if limited => self.agy.ran.get(&id).cloned(),
+            _ => None,
         };
+        let Some((spent_run, spent)) = spent else { return false };
         if spent_run != run || self.chats[ix].run != run || self.chats[ix].stopped {
             return false;
         }
-        let order = self.agy_accounts();
-        let Some(next) = next_account(&order, &spent, |a| self.agy_resting(a)) else {
+        let ours = self.settings.accounts.iter().filter(|a| a.provider == provider);
+        let mut order: Vec<String> = ours.map(|a| a.name.clone()).collect();
+        if provider != AGY {
+            if order.is_empty() {
+                return false;
+            }
+            order.push(String::new());
+            let failed = (KeyFailure::OutOfCredit, now_ms());
+            self.key_failures.insert((provider, spent.clone()), failed);
+        }
+        let Some(next) = next_account(&order, &spent, |a| self.account_resting(provider, a)) else {
             return false;
         };
         let next = next.to_string();
         // new runs move over even when this turn can't be sent again
-        self.switch_account(AGY, Some(next.clone()), cx);
-        if !self.retry_chat(ix, window, cx) {
+        self.switch_account(provider, Some(next.clone()).filter(|n| !n.is_empty()), cx);
+        let sent = if provider == AGY {
+            self.retry_chat(ix, window, cx)
+        } else {
+            self.send_on_next_login(ix, window, cx)
+        };
+        if !sent {
             return false;
         }
-        let text = format!("Antigravity account {spent} is out of quota. Switched to {next}.");
-        let notice = Notice::new(format!("agy-switch-{spent}"), NoticeKind::RateLimit, text);
+        let text = format!(
+            "{} is out of quota on {}. Switched to {}.",
+            provider.label(),
+            account_title(&spent),
+            account_title(&next)
+        );
+        let notice = Notice::new(format!("account-switch-{spent}"), NoticeKind::RateLimit, text);
         let (reply, run) = (self.chats[ix].messages.len() - 1, self.chats[ix].run);
         self.apply(ix, reply, run, Update::Notice(notice), window, cx);
+        true
+    }
+
+    /// Sends chat `ix`'s turn again in a new session, as the old one is in the other account's
+    /// folder. A reply that already did something stays, and the agent carries on from it.
+    fn send_on_next_login(
+        &mut self,
+        ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.can_send_to(ix) {
+            return false;
+        }
+        let chat = &mut self.chats[ix];
+        chat.cli_session.clear();
+        chat.rollback_to.clear();
+        chat.handoff_seen = None;
+        let id = chat.id;
+        let Some(last) = chat.messages.len().checked_sub(1) else { return false };
+        let worked = chat.messages[last].steps.iter().any(|s| matches!(s, Step::Tool(_)));
+        if !worked {
+            return self.retry_chat(ix, window, cx);
+        }
+        chat.messages[last].finish();
+        self.agent.close_session(&id.to_string());
+        self.expire_chat_requests(ix);
+        self.snapshot_turn(ix, last, true, cx);
+        self.sync_chat_rows(ix, Some(last), cx);
+        self.send_unasked(ix, CARRY_ON.into(), window, cx);
         true
     }
 
@@ -369,7 +455,7 @@ impl ChatApp {
                 .accessibility_label(tip)
         };
         let rows = accounts.iter().enumerate().map(|(i, email)| {
-            let resting = self.agy_resting(email);
+            let resting = self.account_resting(AGY, email);
             let active = self.agy_active(email);
             let state = match (resting, active) {
                 (true, _) => "Out of quota",

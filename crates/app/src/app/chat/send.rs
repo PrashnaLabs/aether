@@ -449,6 +449,7 @@ impl ChatApp {
             handoff.pending = true;
         }
         let (effective, session) = self.cli_request(ix);
+        self.note_account(ix, run);
         self.chats[ix].fork_from.clear();
         self.chats[ix].rollback_to.clear();
         self.persist(ix);
@@ -702,7 +703,7 @@ impl ChatApp {
         cx: &mut Context<Self>,
     ) {
         // the turn goes again on the next account instead of ending as failed
-        if self.chats[ix].epoch == epoch && self.agy_fail_over(ix, run, window, cx) {
+        if self.chats[ix].epoch == epoch && self.fail_over(ix, run, window, cx) {
             return;
         }
         let watched = self.session_is_watched(self.chats[ix].id, window, cx);

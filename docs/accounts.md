@@ -32,5 +32,18 @@ An OpenCode chat on an account runs its own `opencode serve`, as the shared
 background service only knows the default login. Plan usage isn't shown for
 OpenCode accounts.
 
-**Remove** deletes the account's folder only when Aether made it. Only
-Antigravity, OpenRouter and DeepSeek move to the next account by themselves.
+**Remove** deletes the account's folder only when Aether made it.
+
+## When an account runs out
+
+Antigravity, OpenRouter and DeepSeek move to the next account by themselves, and
+so do Claude Code and Codex once you add a second account:
+
+- A turn that fails on the usage limit goes to the first account in the list
+  that hasn't run out, then to the default login. New sessions use it too.
+- The turn is sent again. If the agent had already used tools, its reply stays
+  and the agent is asked to carry on from there.
+- An account that ran out is tried again after 15 minutes.
+- When every account has run out, the turn ends with the error.
+
+Sign in to an account before you rely on it: Aether can't tell that it isn't.
