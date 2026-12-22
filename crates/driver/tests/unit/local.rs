@@ -87,11 +87,34 @@ fn files_are_searched_and_read_in_parts() {
 fn commands_report_output_failure_and_time() {
     let (dir, go) = (folder("run"), AtomicBool::new(false));
     let long = Duration::from_secs(20);
-    assert_eq!(run("echo hi; echo err >&2", &dir, &go, long).unwrap(), "hi\nerr");
-    assert!(run("echo no; exit 3", &dir, &go, long).unwrap_err().starts_with("Exit code 3\nno"));
+    assert_eq!(run("echo hi; echo err >&2", &dir, None, &go, long).unwrap(), "hi\nerr");
     assert!(
-        run("sleep 30", &dir, &go, Duration::from_millis(200)).unwrap_err().contains("too long")
+        run("echo no; exit 3", &dir, None, &go, long).unwrap_err().starts_with("Exit code 3\nno")
     );
+    assert!(
+        run("sleep 30", &dir, None, &go, Duration::from_millis(200))
+            .unwrap_err()
+            .contains("too long")
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_sandboxed_command_writes_in_the_folder_only() {
+    let sandbox_env = [(aether_core::SANDBOX_ENV.to_string(), "offline".to_string())];
+    let (dir, go) = (folder("sandbox"), AtomicBool::new(false));
+    let git = aether_core::command("git").args(["init", "-q"]).current_dir(&dir).status().unwrap();
+    assert!(git.success());
+    let sandbox = Sandbox::new(&sandbox_env, &dir).unwrap();
+    let go = |command: &str| run(command, &dir, Some(&sandbox), &go, Duration::from_secs(20));
+    assert_eq!(go("echo hi > a.txt; cat a.txt").unwrap(), "hi");
+    let outside = aether_core::home_dir().join(format!(".aether-sandbox-{}", std::process::id()));
+    assert!(go(&format!("touch '{}'", outside.display())).is_err());
+    assert!(!outside.exists());
+    go("git add a.txt").unwrap();
+    assert!(go("echo x > .git/hooks/pre-commit").is_err());
+    assert!(go("mv .git other").is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

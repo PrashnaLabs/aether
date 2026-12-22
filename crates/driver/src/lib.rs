@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-use aether_core::{AccessMode, Answer, Attachment, Provider, Settings, Update};
+use aether_core::{
+    AccessMode, Answer, Attachment, CommandSandbox, Provider, SANDBOX_ENV, Settings, Update,
+};
 use futures::channel::mpsc::UnboundedSender;
 
 pub mod acp;
@@ -14,6 +16,7 @@ pub mod local;
 pub mod opencode;
 pub mod pi;
 pub mod record;
+mod sandbox;
 pub mod spawn;
 mod tool;
 pub mod version;
@@ -99,6 +102,13 @@ impl DriverStartOptions {
                 };
             }
         };
+        let mut env = s.account_env(p);
+        // in the env, so that changing it restarts a live session as another account does
+        if matches!(p, Provider::Claude | Provider::LocalAgent)
+            && s.command_sandbox != CommandSandbox::Off
+        {
+            env.push((SANDBOX_ENV.into(), s.command_sandbox.key().into()));
+        }
         Self {
             binary,
             cwd: cwd.into(),
@@ -113,7 +123,7 @@ impl DriverStartOptions {
             background: Vec::new(),
             lead: None,
             ephemeral: false,
-            env: s.account_env(p),
+            env,
         }
     }
 }

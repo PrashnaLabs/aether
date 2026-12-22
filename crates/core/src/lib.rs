@@ -21,12 +21,13 @@ pub use request::{
     Question, Request, RequestStatus, When, field_label, field_visible, form_answer,
 };
 pub use settings::{
-    AGY_HOME_ENV, AccessMode, Account, ApiKey, Appearance, ChatDetail, ChatLayout, CornerStyle,
-    DEEPSEEK_DEFAULT_MODEL, DateFormat, FooterChips, IconPack, LOCAL_DEFAULT_URL, NotesEditor,
-    NotesSettings, NotifyDelivery, NotifySound, OrgHire, OrgLayout, ProjectScript, PromptTimer,
-    Provider, Reasoning, Settings, SidebarGrouping, SidebarOrdering, SidebarStyle, THEME_FAMILIES,
-    TerminalCursor, TerminalTheme, ThemeFamily, TileLayout, TimeFormat, ToolPolicy, Watch,
-    WatchCorner, effort_label, effort_levels, family_index, toggle_watch,
+    AGY_HOME_ENV, AccessMode, Account, ApiKey, Appearance, ChatDetail, ChatLayout, CommandSandbox,
+    CornerStyle, DEEPSEEK_DEFAULT_MODEL, DateFormat, FooterChips, IconPack, LOCAL_DEFAULT_URL,
+    NotesEditor, NotesSettings, NotifyDelivery, NotifySound, OrgHire, OrgLayout, ProjectScript,
+    PromptTimer, Provider, Reasoning, SANDBOX_ENV, Settings, SidebarGrouping, SidebarOrdering,
+    SidebarStyle, THEME_FAMILIES, TerminalCursor, TerminalTheme, ThemeFamily, TileLayout,
+    TimeFormat, ToolPolicy, Watch, WatchCorner, effort_label, effort_levels, family_index,
+    toggle_watch,
 };
 pub use skill::{
     Skill, SkillSource, complete_skill, mention_at, mentioned_skills, valid_skill_name,

@@ -1261,7 +1261,7 @@ impl ChatApp {
                 }
                 let root = settings.workspace_root.clone();
                 page = page
-
+                    .when(show("command-sandbox"), |page| page.child(self.sandbox_section(cx)))
                     .when(show("workspace"), |page| { page.child(SettingsSection::new("Workspace").icon(Icon::new(gpui_kit::assets::IconName::Folder)).when(show("workspace"), |section| { section.child(div().id("workspace").debug_selector(|| "workspace".into()).child(SettingsRow::new("Folder")
                                 .description(
                                     "Coding agents run here. Defaults to your home folder.",
@@ -2049,6 +2049,30 @@ impl ChatApp {
 }
 
 impl ChatApp {
+    /// What Claude's and the local agent's shell commands can reach.
+    fn sandbox_section(&self, cx: &mut Context<Self>) -> SettingsSection {
+        use aether_core::CommandSandbox;
+        let selected = CommandSandbox::ALL.iter().position(|s| *s == self.settings.command_sandbox);
+        SettingsSection::new("Command sandbox").child(
+            SettingsRow::new("Limit commands to")
+                .description(
+                    "For Claude Code and the local agent, on macOS and Linux. Commands write only in the chat's folder and temporary folders. They can still read your files. On Windows, neither runs commands while this is on. Codex has a sandbox of its own in every mode but Full.",
+                )
+                .control(settings_dropdown(
+                    "command-sandbox",
+                    "Limit commands to",
+                    selected.unwrap_or(0),
+                    CommandSandbox::ALL.map(CommandSandbox::label),
+                    cx.listener(|this, ix: &usize, _, cx| {
+                        let sandbox = CommandSandbox::ALL[*ix];
+                        this.update_settings(cx, |s| s.command_sandbox = sandbox);
+                        cx.notify();
+                    }),
+                    cx,
+                )),
+        )
+    }
+
     /// When unused worktrees go by themselves, and a button that removes them now.
     fn worktree_cleanup_section(&self, cx: &mut Context<Self>) -> SettingsSection {
         use crate::app::CLEANUP_DAYS;

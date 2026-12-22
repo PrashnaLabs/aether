@@ -25,7 +25,8 @@ in the chat's folder.
 - **Full** never asks.
 
 Outside **Full**, reading a file outside the folder asks first, or is refused in
-**Read only**. An allowed command isn't sandboxed: it can do what you can.
+**Read only**. An allowed command can do what you can, unless the
+[command sandbox](command-sandbox.md) is on.
 
 ## Limits
 
