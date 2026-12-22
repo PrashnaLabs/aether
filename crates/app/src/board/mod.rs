@@ -1,7 +1,9 @@
+mod autofix;
 mod github;
 pub(crate) mod model;
 mod view;
 
+pub(crate) use autofix::PrFix;
 pub(crate) use github::PrInfo;
 
 use std::collections::HashMap;

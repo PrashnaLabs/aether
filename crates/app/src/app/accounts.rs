@@ -207,6 +207,11 @@ impl ChatApp {
                     .gap_2()
                     .items_center()
                     .child(div().flex_1().min_w_0().truncate().text_sm().text_color(fg).child(title));
+                if self.account_resting(provider, name.as_deref().unwrap_or_default()) {
+                    line = line.child(
+                        div().flex_none().text_xs().text_color(muted).child("Out of quota"),
+                    );
+                }
                 line = if used {
                     line.child(div().flex_none().text_xs().text_color(muted).child("Active"))
                 } else {

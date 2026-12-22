@@ -2392,3 +2392,23 @@ fn rollback_launches_a_resumed_fork_at_the_assistant_uuid() {
     assert!(args.windows(2).any(|a| a == ["--resume-session-at", "turn"]));
     assert!(args.iter().any(|a| a == "--fork-session"));
 }
+
+#[test]
+fn the_sandbox_setting_turns_on_claudes_own() {
+    let sandbox = |mode| {
+        let settings =
+            aether_core::Settings { command_sandbox: mode, ..aether_core::Settings::default() };
+        let opts =
+            DriverStartOptions::for_provider(&settings, aether_core::Provider::Claude, "/tmp");
+        let (args, ..) = launch_args(&opts);
+        let at = args.iter().position(|a| a == "--settings")?;
+        Some(serde_json::from_str::<Value>(&args[at + 1]).unwrap()["sandbox"].clone())
+    };
+    assert_eq!(sandbox(aether_core::CommandSandbox::Off), None);
+    let folder = sandbox(aether_core::CommandSandbox::Folder).unwrap();
+    assert_eq!(folder["failIfUnavailable"], true);
+    assert_eq!(folder["allowUnsandboxedCommands"], false);
+    assert!(folder["network"].is_null());
+    let offline = sandbox(aether_core::CommandSandbox::Offline).unwrap();
+    assert_eq!(offline["network"]["strictAllowlist"], true);
+}

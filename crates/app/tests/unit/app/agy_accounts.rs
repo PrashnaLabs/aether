@@ -23,3 +23,20 @@ fn quota_reads_as_what_each_window_has_left() {
     };
     assert_eq!(quota_summary(&usage), "Weekly (Gemini) 18% · Session (Claude/GPT) 75%");
 }
+
+#[test]
+fn only_a_reply_that_failed_on_its_limit_hands_over() {
+    let limit = |state| {
+        let notice = Notice::new("ratelimit-five_hour", NoticeKind::RateLimit, "limit");
+        let mut reply = Message::assistant();
+        reply.apply(Update::Notice(Notice { state, ..notice }));
+        reply
+    };
+    let mut reply = limit(NoticeState::Failed);
+    assert!(!hit_limit(&reply), "extra usage can carry a turn past the limit");
+    reply.apply(Update::Error("limit reached".into()));
+    assert!(hit_limit(&reply));
+    let mut warned = limit(NoticeState::Running);
+    warned.apply(Update::Error("the network is down".into()));
+    assert!(!hit_limit(&warned));
+}

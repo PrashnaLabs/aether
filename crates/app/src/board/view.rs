@@ -1021,6 +1021,21 @@ impl ChatApp {
                             this.send_ci_failures(id, window, cx)
                         }))
                 });
+            let fix = card.chats.last().copied().map(|chat| {
+                let on = self.fixes_pr(chat);
+                aether_ui::button("board-pr-fix")
+                    .outline()
+                    .xsmall()
+                    .label(if on { "Stop fixing" } else { "Fix until green" })
+                    .tooltip(
+                        "Send failing checks to this card's agent after each push, up to 5 times",
+                    )
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| {
+                            this.toggle_pr_fix(chat, window, cx)
+                        }),
+                    )
+            });
             let comments = card.chats.last().copied().map(|chat| {
                 aether_ui::button("board-pr-comments")
                     .ghost()
@@ -1049,6 +1064,7 @@ impl ChatApp {
                             .on_click(move |_, _, cx| cx.open_url(&url)),
                     )
                     .children(send)
+                    .children(fix)
                     .children(comments)
                     .child(
                         aether_ui::button("board-pr-refresh")

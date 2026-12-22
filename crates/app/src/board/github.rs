@@ -60,10 +60,14 @@ pub(crate) struct PrInfo {
     pub number: u64,
     pub url: String,
     pub state: String,
+    /// Its last commit.
+    pub head: String,
     pub passed: usize,
     pub pending: usize,
     /// Names of the failed checks.
     pub failed: Vec<String>,
+    /// How many of those someone cancelled.
+    pub cancelled: usize,
     /// The Actions run of the first failed check, for its logs.
     pub failed_run: Option<String>,
 }
@@ -94,13 +98,14 @@ fn run_id(url: &str) -> Option<String> {
     (!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())).then(|| id.to_string())
 }
 
-/// `gh pr view --json number,url,state,statusCheckRollup` output.
+/// `gh pr view --json number,url,state,statusCheckRollup` output, and `headRefOid` if asked for.
 pub(crate) fn parse_pr(json: &str) -> Result<PrInfo, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
     let mut pr = PrInfo {
         number: v["number"].as_u64().unwrap_or_default(),
         url: v["url"].as_str().unwrap_or_default().into(),
         state: v["state"].as_str().unwrap_or_default().into(),
+        head: v["headRefOid"].as_str().unwrap_or_default().into(),
         ..PrInfo::default()
     };
     for check in v["statusCheckRollup"].as_array().into_iter().flatten() {
@@ -116,6 +121,7 @@ pub(crate) fn parse_pr(json: &str) -> Result<PrInfo, String> {
             "PENDING" | "EXPECTED" | "" => pr.pending += 1,
             _ => {
                 let name = [text("name"), text("context")].into_iter().find(|s| !s.is_empty());
+                pr.cancelled += usize::from(verdict == "CANCELLED");
                 pr.failed.push(name.unwrap_or("check").to_string());
                 if pr.failed_run.is_none() {
                     pr.failed_run =
@@ -131,6 +137,8 @@ pub(crate) fn parse_pr(json: &str) -> Result<PrInfo, String> {
 pub(crate) fn ci_prompt(pr: &PrInfo, log: &str) -> String {
     let lines: Vec<&str> = log.lines().collect();
     let tail = lines[lines.len().saturating_sub(LOG_LINES)..].join("\n");
+    // the log can't end its own quote
+    let tail = tail.replace("```", "'''");
     format!(
         "CI failed on pull request #{} ({}). The failing log ends with:\n\n```\n{tail}\n```\n\nFind the cause and fix it.",
         pr.number,

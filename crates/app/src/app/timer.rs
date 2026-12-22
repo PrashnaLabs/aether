@@ -221,6 +221,23 @@ impl ChatApp {
         Ok(note)
     }
 
+    /// Whether chat `ix` takes messages: no other program has it, and its worktree is there.
+    pub(crate) fn can_send_to(&self, ix: usize) -> bool {
+        !self.locked(ix) && self.worktree_blocks_send(ix).is_none()
+    }
+
+    /// Sends `prompt` for the user, without moving what they're reading.
+    pub(crate) fn send_unasked(
+        &mut self,
+        ix: usize,
+        prompt: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let follow = self.follows(ix, cx);
+        self.submit_as(ix, prompt, vec![], follow, window, cx);
+    }
+
     /// Sends every due prompt to its chat, or queues it behind a running reply.
     pub(in crate::app) fn run_timers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = Local::now();
@@ -233,7 +250,7 @@ impl ChatApp {
             let Some(ix) = self.chat_ix(chat).filter(|&ix| !self.chats[ix].archived) else {
                 continue;
             };
-            if self.locked(ix) || self.worktree_blocks_send(ix).is_some() {
+            if !self.can_send_to(ix) {
                 let title = &self.chats[ix].title;
                 let note = format!("Skipped a timer: “{title}” can't take messages now");
                 window.push_notification(Notification::warning(note), cx);
@@ -254,8 +271,7 @@ impl ChatApp {
                 }
                 continue;
             }
-            let follow = self.follows(ix, cx);
-            self.submit_as(ix, prompt, vec![], follow, window, cx);
+            self.send_unasked(ix, prompt, window, cx);
         }
         cx.notify();
     }

@@ -359,6 +359,13 @@ static SETTING_CATALOG: &[SettingItem] = &[
         keywords: &["custom", "instructions", "system", "prompt"],
     },
     SettingItem {
+        id: "command-sandbox",
+        tab: SettingsTab::Providers,
+        title: "Command sandbox",
+        description: "Limit the shell commands of Claude Code and the local agent to the chat's folder.",
+        keywords: &["sandbox", "security", "network", "offline", "bash", "bubblewrap", "limit"],
+    },
+    SettingItem {
         id: "workspace",
         tab: SettingsTab::Providers,
         title: "Folder",

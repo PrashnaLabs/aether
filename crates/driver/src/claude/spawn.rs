@@ -9,7 +9,8 @@ use futures::channel::mpsc::UnboundedSender;
 use serde_json::{Value, json};
 
 use aether_core::{
-    AccessMode, Attachment, MutexExt, Notice, NoticeKind, NoticeState, Provider, Update, home_dir,
+    AccessMode, Attachment, CommandSandbox, MutexExt, Notice, NoticeKind, NoticeState, Provider,
+    Update, home_dir,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -348,6 +349,23 @@ pub(crate) fn lost_resume(requested: &str, resumed: bool) -> Option<Notice> {
     }
 }
 
+/// Settings that turn on Claude's own Bash sandbox. Without one that works, Claude doesn't
+/// start, and it can't run a command again outside.
+fn sandbox_settings(opts: &DriverStartOptions) -> Option<String> {
+    let mut sandbox = json!({
+        "enabled": true,
+        "failIfUnavailable": true,
+        "allowUnsandboxedCommands": false,
+    });
+    match crate::sandbox::asked(&opts.env) {
+        CommandSandbox::Off => return None,
+        CommandSandbox::Folder => {}
+        // hosts the user's own Claude settings allow stay reachable
+        CommandSandbox::Offline => sandbox["network"] = json!({"strictAllowlist": true}),
+    }
+    Some(json!({"sandbox": sandbox}).to_string())
+}
+
 /// CLI args, session id, whether that id resumes a stored session, and any lost-resume notice.
 pub(crate) fn launch_args(
     opts: &DriverStartOptions,
@@ -382,6 +400,9 @@ pub(crate) fn launch_args(
     .into();
     if opts.access == AccessMode::Full {
         args.push("--dangerously-skip-permissions".into());
+    }
+    if let Some(settings) = sandbox_settings(opts) {
+        args.extend(["--settings".into(), settings]);
     }
     if opts.ephemeral {
         args.push("--no-session-persistence".into());

@@ -173,6 +173,41 @@ pub enum NotifyDelivery {
     Os,
 }
 
+/// Env var that carries [`CommandSandbox`] to the drivers that apply it.
+pub const SANDBOX_ENV: &str = "AETHER_SANDBOX";
+
+/// What the shell commands of Claude and the local agent can reach.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommandSandbox {
+    #[default]
+    Off,
+    /// Writes only in the chat's folder.
+    Folder,
+    /// The same, without a network.
+    Offline,
+}
+
+impl CommandSandbox {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Folder, Self::Offline];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Folder => "folder",
+            Self::Offline => "offline",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Folder => "Chat's folder",
+            Self::Offline => "Chat's folder, no network",
+        }
+    }
+}
+
 /// Which notifications also play a sound.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1055,6 +1090,9 @@ pub struct Settings {
     /// Days a worktree goes unused before Aether removes it; 0 never does.
     #[serde(default, deserialize_with = "or_default")]
     pub worktree_cleanup_days: u32,
+    /// Limits on the shell commands of Claude and the local agent.
+    #[serde(default, deserialize_with = "or_default")]
+    pub command_sandbox: CommandSandbox,
     /// Scheduled prompts, in the order they were added.
     #[serde(default, deserialize_with = "or_default")]
     pub timers: Vec<PromptTimer>,
@@ -1365,6 +1403,7 @@ impl Default for Settings {
             project_open_in: BTreeMap::new(),
             project_scripts: BTreeMap::new(),
             worktree_cleanup_days: 0,
+            command_sandbox: CommandSandbox::Off,
             timers: Vec::new(),
             terminal_height: 260.,
             terminal_option_as_meta: false,
