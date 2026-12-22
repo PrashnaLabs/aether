@@ -696,6 +696,7 @@ impl ChatApp {
             checks: HashMap::new(),
             setup_open: false,
             card_prs: HashMap::new(),
+            pr_fixes: HashMap::new(),
             btw: HashMap::new(),
             btw_open: false,
             workspace_open: false,
@@ -874,6 +875,7 @@ impl ChatApp {
                 cx.background_executor().timer(Duration::from_secs(30)).await;
                 let tick = this.update_in(cx, |this, window, cx| {
                     this.run_timers(window, cx);
+                    this.run_pr_fixes(window, cx);
                     this.run_cleanup_if_due(window, cx);
                     if window.is_window_active() {
                         this.refresh_branches(None, cx);

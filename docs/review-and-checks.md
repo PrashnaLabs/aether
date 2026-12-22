@@ -78,6 +78,13 @@ These use the GitHub CLI (`gh`), signed in.
 - A card whose chat works on a branch with a pull request shows it under
   **Pull request**, with its checks. **Send failures to agent** opens the chat
   and puts the end of the failing run's log in your message.
+- **Fix until green**, next to it, and **Remote > Fix PR checks until green** in
+  the Workspace panel keep going without you. When checks fail, the chat's agent
+  gets the log and is asked to fix it and push; Aether then waits for the new
+  checks. It works with the chat's access mode, so **Ask** still asks you. It
+  stops when checks pass or are cancelled, the pull request closes, the agent
+  pushes nothing for 5 minutes, or after 5 fixes. It also stops when you click
+  it again or quit Aether.
 - **Remote > Create pull request** in the Workspace panel opens a form with a
   title, a description and a draft switch. **Write with AI** has the chat's
   agent draft both from the branch's commits and diff, for you to edit.

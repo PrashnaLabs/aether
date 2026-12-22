@@ -376,7 +376,7 @@ impl ChatApp {
     }
 
     pub(super) fn pop_remote(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let h = self.workspace_pop.rows(7, cx)[1..].to_vec();
+        let h = self.workspace_pop.rows(8, cx)[1..].to_vec();
         let status = self.git_status();
         let ops = status.map(remote_ops);
         let gone = status.is_some_and(|s| s.upstream.is_some() && s.ahead_behind.is_none());
@@ -469,6 +469,23 @@ impl ChatApp {
                         let chat = this.chats[this.active].id;
                         this.close_workspace_pop(window, cx);
                         this.send_pr_comments(chat, window, cx);
+                    }))
+                })
+                .into_any_element(),
+        );
+        let fixing = self.fixes_pr(self.chats[self.active].id);
+        let fix = if fixing { "Stop fixing PR checks" } else { "Fix PR checks until green" };
+        let no_agent = (!self.chats[self.active].is_agent()).then_some("Needs a coding agent");
+        let fix_off = if fixing { None } else { comments_off.or(no_agent) };
+        out.push(
+            row("pop-pr-fix", &h[6], fix.into(), fix_off, cx)
+                .child(icon(Lucide::RefreshCw, cx))
+                .child(text(fix, fix_off.map(Into::into), cx))
+                .when(fix_off.is_none(), |r| {
+                    r.on_click(cx.listener(|this, _, window, cx| {
+                        let chat = this.chats[this.active].id;
+                        this.close_workspace_pop(window, cx);
+                        this.toggle_pr_fix(chat, window, cx);
                     }))
                 })
                 .into_any_element(),
