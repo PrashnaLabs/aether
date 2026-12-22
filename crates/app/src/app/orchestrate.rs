@@ -829,7 +829,7 @@ impl ChatApp {
         }
     }
 
-    fn follows(&self, ix: usize, cx: &Context<Self>) -> bool {
+    pub(super) fn follows(&self, ix: usize, cx: &Context<Self>) -> bool {
         ix != self.active || !self.scroller.read(cx).is_scrolled_up()
     }
 

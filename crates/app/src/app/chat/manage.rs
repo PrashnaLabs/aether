@@ -234,6 +234,9 @@ impl ChatApp {
         self.unwatch_chat(chat.id, cx);
         self.cancel_voice_of(chat.id, cx);
         self.git.forget(chat.id);
+        if self.settings.timers.iter().any(|t| t.chat == chat.id) {
+            self.update_settings(cx, |s| s.timers.retain(|t| t.chat != chat.id));
+        }
         if let Some(store) = &self.store {
             store.delete(chat.id);
         }

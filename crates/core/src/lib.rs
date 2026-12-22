@@ -23,8 +23,8 @@ pub use request::{
 pub use settings::{
     AGY_HOME_ENV, AccessMode, Account, ApiKey, Appearance, ChatDetail, ChatLayout, CornerStyle,
     DEEPSEEK_DEFAULT_MODEL, DateFormat, FooterChips, IconPack, LOCAL_DEFAULT_URL, NotesEditor,
-    NotesSettings, NotifyDelivery, NotifySound, OrgHire, OrgLayout, ProjectScript, Provider,
-    Reasoning, Settings, SidebarGrouping, SidebarOrdering, SidebarStyle, THEME_FAMILIES,
+    NotesSettings, NotifyDelivery, NotifySound, OrgHire, OrgLayout, ProjectScript, PromptTimer,
+    Provider, Reasoning, Settings, SidebarGrouping, SidebarOrdering, SidebarStyle, THEME_FAMILIES,
     TerminalCursor, TerminalTheme, ThemeFamily, TileLayout, TimeFormat, ToolPolicy, Watch,
     WatchCorner, effort_label, effort_levels, family_index, toggle_watch,
 };

@@ -76,6 +76,7 @@ impl ChatApp {
              • /theme <system|light|dark> — Change appearance\n\
              • /settings — Open settings\n\
              • /usage, /cost — Show token and cost usage\n\
+             • /timer every 30m <prompt> — Send this chat a prompt on a schedule\n\
              • /usage dashboard — Open full analytics dashboard\n\
              • /help — Show available commands\n\n\
              Triggers:\n\
@@ -119,6 +120,7 @@ impl ChatApp {
              • /skills — Manage skills\n\
              • /model <name> — Switch model\n\
              • /usage, /cost — Show token and cost usage for {}\n\
+             • /timer every 30m <prompt> — Send this chat a prompt on a schedule\n\
              • /usage dashboard — Open full analytics dashboard\n\
              • /help — Show available commands\n\
              {specific}\n\

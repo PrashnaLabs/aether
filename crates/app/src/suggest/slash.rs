@@ -168,6 +168,12 @@ impl ChatApp {
             ));
         }
 
+        all.push((
+            "timer".into(),
+            "Send this chat a prompt on a schedule, or list timers".into(),
+            SlashCommand::Prefill("/timer ".into()),
+        ));
+
         // Shared appearance & page navigation
         for appearance in Appearance::ALL {
             let current = on(self.settings.appearance == appearance);

@@ -861,6 +861,7 @@ impl ChatApp {
             loop {
                 cx.background_executor().timer(Duration::from_secs(30)).await;
                 let tick = this.update_in(cx, |this, window, cx| {
+                    this.run_timers(window, cx);
                     if window.is_window_active() {
                         this.refresh_branches(None, cx);
                         this.refresh_project_page(cx);

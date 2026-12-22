@@ -224,3 +224,20 @@ If orchestration does not work on Linux, check in this order:
 7. **Version skew.** Orchestration changed in early versions (spawn
    `nonce`, socket caps, lead respawn on toggle). Update Aether and
    restart the lead chat so the driver picks up the new injection.
+
+## Timers
+
+`/timer` sends the current chat a prompt on a schedule. It works in any chat,
+and pairs well with a lead or an org head.
+
+- `/timer every 30m <prompt>` repeats, in minutes (`m`, at least 5), hours
+  (`h`) or days (`d`).
+- `/timer daily 09:00 <prompt>` and `/timer weekdays 09:00 <prompt>` run at a
+  local time.
+- `/timer at 14:30 <prompt>` runs once.
+- `/timer` lists every timer; `/timer remove 1` removes the first.
+
+Timers run only while Aether is open. Runs missed while it was closed fire
+once when it opens. If the chat is busy the prompt is queued, once. The agent
+runs with the access the chat has, so think twice before a timer in a chat
+with full access.

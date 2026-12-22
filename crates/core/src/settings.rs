@@ -870,6 +870,18 @@ pub struct ProjectScript {
     pub after_turn: bool,
 }
 
+/// A prompt sent to a chat on a schedule.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PromptTimer {
+    pub chat: i64,
+    /// The schedule as typed, such as `every 30m` or `daily 09:00`.
+    pub when: String,
+    pub prompt: String,
+    /// Unix ms of the next run.
+    pub next_ms: i64,
+}
+
 /// The editor used when opening notes without an explicit editor override.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1017,6 +1029,9 @@ pub struct Settings {
     pub project_open_in: BTreeMap<String, String>,
     #[serde(default)]
     pub project_scripts: BTreeMap<String, Vec<ProjectScript>>,
+    /// Scheduled prompts, in the order they were added.
+    #[serde(default, deserialize_with = "or_default")]
+    pub timers: Vec<PromptTimer>,
     /// Terminal drawer height in px, shared by every chat.
     pub terminal_height: f32,
     /// Option+key in the terminal sends Esc+key instead of the Option character.
@@ -1303,6 +1318,7 @@ impl Default for Settings {
             pinned_projects: Vec::new(),
             project_open_in: BTreeMap::new(),
             project_scripts: BTreeMap::new(),
+            timers: Vec::new(),
             terminal_height: 260.,
             terminal_option_as_meta: false,
             terminal_font_family: String::new(),

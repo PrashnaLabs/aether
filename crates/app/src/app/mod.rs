@@ -58,6 +58,7 @@ mod sidebar;
 pub(crate) use session_ui::{SessionHandle, SessionState};
 mod start;
 pub(crate) mod status_bar;
+mod timer;
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod touch_bar;
 mod watch;
