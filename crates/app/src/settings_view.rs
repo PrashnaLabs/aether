@@ -1305,7 +1305,7 @@ impl ChatApp {
                                                 })),
                                         ),
                                 ))) })) })
-                    .when(show("claude") || show("codex") || show("pi") || show("opencode") || show("antigravity"), |page| { page.child(CLIS.into_iter().filter(|p| show(p.key()) && (matches.is_some() || *p == self.settings_provider)).fold(
+                    .when(show("claude") || show("codex") || show("pi") || show("opencode") || show("antigravity") || show("acp") || show("localagent"), |page| { page.child(CLIS.into_iter().filter(|p| show(p.key()) && (matches.is_some() || *p == self.settings_provider)).fold(
                         coding_agents,
                         |section, p| {
                             let binary = DriverStartOptions::for_provider(settings, p, "").binary;
@@ -1341,16 +1341,22 @@ impl ChatApp {
                             section.child(
                                 SettingsRow::new(p.label())
                                     .icon(aether_ui::provider_icon(p))
-                                    .description(provider_status(self.probes.get(&p), &binary))
+                                    .description(if p == aether_core::Provider::Acp && binary.is_empty() {
+                                        "Runs any agent that speaks the Agent Client Protocol. Enter the command that starts it.".into()
+                                    } else if p == aether_core::Provider::LocalAgent {
+                                        "Aether's own coding agent on a model you run. It uses the server set in Direct Chat, or one added below.".into()
+                                    } else {
+                                        provider_status(self.probes.get(&p), &binary)
+                                    })
                                     .stacked()
                                     .control(
                                         v_flex().gap_4()
                                             .child(h_flex().gap_3()
-                                            .child(labeled_input(
-                                                "Binary path",
+                                            .when(p != aether_core::Provider::LocalAgent, |row| row.child(labeled_input(
+                                                if p == aether_core::Provider::Acp { "Command" } else { "Binary path" },
                                                 &self.binary_inputs[&p],
                                                 muted,
-                                            ))
+                                            )))
                                             .child(labeled_input(
                                                 "Default model",
                                                 &self.model_inputs[&p],
@@ -1367,6 +1373,9 @@ impl ChatApp {
                                                     )
                                                     .child(h_flex().child(access_picker)),
                                             )
+                                            .when(p != aether_core::Provider::Antigravity, |control| {
+                                                control.child(self.account_rows(p, cx))
+                                            })
                                             .when(p == aether_core::Provider::Antigravity, |control| {
                                                 control.child(
                                                     v_flex()
@@ -1385,7 +1394,8 @@ impl ChatApp {
                     )) });
             }
             SettingsTab::Worktrees => {
-                page = page.child(self.worktrees_section(cx));
+                page =
+                    page.child(self.worktree_cleanup_section(cx)).child(self.worktrees_section(cx));
             }
             SettingsTab::Attachments => {
                 page = page.child(self.render_stored_files(None, cx));
@@ -2039,6 +2049,51 @@ impl ChatApp {
 }
 
 impl ChatApp {
+    /// When unused worktrees go by themselves, and a button that removes them now.
+    fn worktree_cleanup_section(&self, cx: &mut Context<Self>) -> SettingsSection {
+        use crate::app::CLEANUP_DAYS;
+        let days = self.settings.worktree_cleanup_days;
+        let selected = CLEANUP_DAYS.iter().rposition(|d| *d <= days).unwrap_or(0);
+        let options = CLEANUP_DAYS.map(|days| match days {
+            0 => "Never".to_string(),
+            days => format!("After {days} days unused"),
+        });
+        SettingsSection::new("Clean up")
+            .child(
+                SettingsRow::new("Remove unused worktrees")
+                    .description(
+                        "Checks every few hours. Keeps branches, and worktrees with uncommitted changes, a running agent or terminal, a draft, or a pinned chat. Ignored files, such as build output and .env files, are deleted.",
+                    )
+                    .control(settings_dropdown(
+                        "worktree-cleanup",
+                        "Remove unused worktrees",
+                        selected,
+                        options,
+                        cx.listener(|this, ix: &usize, _, cx| {
+                            let days = CLEANUP_DAYS[*ix];
+                            this.update_settings(cx, |s| s.worktree_cleanup_days = days);
+                            cx.notify();
+                        }),
+                        cx,
+                    )),
+            )
+            .child(
+                SettingsRow::new("Clean up now")
+                    .description(
+                        "Finds worktrees without an open chat, or unused for the time above (7 days if never), and lists them before removing any.",
+                    )
+                    .control(
+                        aether_ui::button("worktree-cleanup-now")
+                            .small()
+                            .label("Clean up unused…")
+                            .loading(self.cleaning)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.clean_worktrees(true, window, cx)
+                            })),
+                    ),
+            )
+    }
+
     /// Linked worktrees, with who uses each and a way to remove or prune it.
     fn worktrees_section(&self, cx: &mut Context<Self>) -> SettingsSection {
         use gpui_kit::assets::IconName as Lucide;
@@ -2255,7 +2310,7 @@ fn provider_status(probe: Option<&ProviderProbe>, binary: &str) -> String {
     }
 }
 
-fn labeled_input(
+pub(crate) fn labeled_input(
     label: &'static str,
     input: &gpui_kit::Entity<gpui_kit::component::input::InputState>,
     muted: gpui_kit::Hsla,

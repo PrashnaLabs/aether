@@ -18,8 +18,9 @@ use super::{
 use crate::board::model::{Col, card_lines, lead_move, lead_update};
 use crate::session_workspace::DockSide;
 
+/// The local agent has file and shell tools, but not Aether's orchestration ones.
 pub(crate) fn lead_capable(provider: Provider) -> bool {
-    provider.is_api() || CLIS.contains(&provider)
+    provider != Provider::LocalAgent && (provider.is_api() || CLIS.contains(&provider))
 }
 
 pub(crate) fn shows_lead_chip(chat: &Chat) -> bool {
@@ -829,7 +830,7 @@ impl ChatApp {
         }
     }
 
-    fn follows(&self, ix: usize, cx: &Context<Self>) -> bool {
+    pub(super) fn follows(&self, ix: usize, cx: &Context<Self>) -> bool {
         ix != self.active || !self.scroller.read(cx).is_scrolled_up()
     }
 

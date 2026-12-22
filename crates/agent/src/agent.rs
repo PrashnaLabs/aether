@@ -15,8 +15,8 @@ use aether_core::{
     native_image_split,
 };
 use aether_driver::{
-    AntigravityDriver, ClaudeDriver, CodexDriver, Driver, DriverStartOptions, LeadTools,
-    OpencodeDriver, PiDriver, ProviderProbe, catalog, opencode,
+    AcpDriver, AntigravityDriver, ClaudeDriver, CodexDriver, Driver, DriverStartOptions, LeadTools,
+    LocalDriver, OpencodeDriver, PiDriver, ProviderProbe, acp, catalog, opencode,
 };
 use aether_git::worktree::{self, Bases, Listed, RemoveCheck, RemoveError, Start, Worktree};
 use aether_git::{self as git, BranchInfo};
@@ -405,6 +405,25 @@ impl Agent {
         async move { task.await.map_err(|e| e.to_string())? }
     }
 
+    /// What a message for the next commit should describe.
+    pub fn git_commit_context(
+        &self,
+        top: PathBuf,
+        staged: bool,
+    ) -> impl Future<Output = std::result::Result<String, String>> + 'static {
+        let task = self.rt.spawn_blocking(move || git::commit_context(&top, staged));
+        async move { task.await.map_err(|e| e.to_string())? }
+    }
+
+    /// What a pull request for the checked-out branch should describe.
+    pub fn git_branch_context(
+        &self,
+        top: PathBuf,
+    ) -> impl Future<Output = std::result::Result<String, String>> + 'static {
+        let task = self.rt.spawn_blocking(move || git::branch_context(&top));
+        async move { task.await.map_err(|e| e.to_string())? }
+    }
+
     pub fn git_remotes(
         &self,
         top: PathBuf,
@@ -484,6 +503,32 @@ impl Agent {
             )
         });
         async move { task.await.map_err(|e| RemoveError::Failed(e.to_string()))? }
+    }
+
+    /// The size of aether's worktree at `path` if it can go without losing work and hasn't
+    /// been used after `before` (Unix ms).
+    pub fn spare_worktree(
+        &self,
+        path: PathBuf,
+        before: i64,
+    ) -> impl Future<Output = Option<u64>> + use<> {
+        let task =
+            self.rt.spawn_blocking(move || worktree::spare(&worktree::roots(), &path, before));
+        async move { task.await.ok().flatten() }
+    }
+
+    /// Removes a worktree that can still go, as [`Agent::spare_worktree`] has it, and keeps
+    /// its branch. Whether it went.
+    pub fn clean_worktree(
+        &self,
+        path: PathBuf,
+        project: PathBuf,
+        before: i64,
+    ) -> impl Future<Output = bool> + use<> {
+        let task = self.rt.spawn_blocking(move || {
+            worktree::remove_spare(&worktree::roots(), &path, &project, before)
+        });
+        async move { task.await.unwrap_or(false) }
     }
 
     /// Every worktree of the repo `folder` is in, the main one first.
@@ -1108,6 +1153,8 @@ fn real_driver(
         Provider::Pi => Box::new(PiDriver::spawn(opts, tx)),
         Provider::OpenCode => Box::new(OpencodeDriver::spawn(opts, tx)),
         Provider::Antigravity => Box::new(AntigravityDriver::spawn(opts, tx)),
+        Provider::Acp => Box::new(AcpDriver::spawn(opts, tx)),
+        Provider::LocalAgent => Box::new(LocalDriver::spawn(opts, tx)),
         Provider::OpenRouter | Provider::DeepSeek | Provider::Local => {
             unreachable!("{p:?} has no driver")
         }
@@ -1253,7 +1300,14 @@ fn missing_binary_error(provider: Provider, settings: &Settings) -> Option<Strin
             }
             return Some("agy is not installed; install it or set an explicit binary path".into());
         }
-        Provider::OpenRouter | Provider::DeepSeek | Provider::Local => return None,
+        Provider::Acp => {
+            let command = settings.active_acp_command();
+            return acp::resolve(command).is_none().then(|| acp::missing(command));
+        }
+        // the driver says when no server answers
+        Provider::OpenRouter | Provider::DeepSeek | Provider::Local | Provider::LocalAgent => {
+            return None;
+        }
     };
     match find_binary(name, override_path) {
         Some(_) => None,

@@ -187,6 +187,15 @@ impl ChatApp {
             }
             return self.start_race(self.active, &task, window, cx);
         }
+        if let Some(rest) = crate::app::timer::timer_rest(&draft) {
+            let rest = rest.to_string();
+            if self.timer_command(&rest, window, cx) {
+                self.composer.update(cx, |s, cx| s.clean(window, cx));
+                self.composer_history_index = None;
+                self.composer_draft = None;
+            }
+            return;
+        }
         if self.locked(self.active)
             || self.worktree_blocks_send(self.active).is_some()
             || self.attaching(self.chats[self.active].id)

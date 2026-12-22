@@ -662,3 +662,32 @@ fn only_a_folder_that_is_not_found_counts_as_gone() {
     assert!(check.is_err());
     assert!(matches!(removed, Err(RemoveError::Failed(_))));
 }
+
+#[test]
+fn only_a_clean_unused_worktree_on_a_branch_is_spare() {
+    let base = std::env::temp_dir().join(format!("aether-worktree-spare-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let (repo, root) = (base.join("repo"), base.join("managed"));
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::create_dir_all(&root).unwrap();
+    assert!(sh(&repo, &["init", "-q", "-b", "main"]));
+    assert!(sh(&repo, &["commit", "-q", "--allow-empty", "-m", "init"]));
+    let made = create(&root, &repo, "old work", "main", &AtomicBool::new(false)).unwrap();
+    let (roots, later) = ([root], i64::MAX);
+    assert!(spare(&roots, &made.path, later).is_some());
+    assert_eq!(spare(&roots, &made.path, 0), None, "used since");
+    std::fs::write(made.path.join("new.txt"), "work").unwrap();
+    assert_eq!(spare(&roots, &made.path, later), None, "uncommitted work");
+    assert!(!remove_spare(&roots, &made.path, &repo, later));
+    assert!(sh(&made.path, &["add", "."]));
+    assert!(sh(&made.path, &["commit", "-q", "-m", "work"]));
+    assert!(spare(&roots, &made.path, later).unwrap() >= 4);
+    assert!(sh(&made.path, &["checkout", "-q", "--detach"]));
+    assert_eq!(spare(&roots, &made.path, later), None, "detached");
+    assert!(sh(&made.path, &["checkout", "-q", &made.branch]));
+    assert_eq!(spare(&roots, &repo, later), None, "not one of aether's");
+    assert!(remove_spare(&roots, &made.path, &repo, later));
+    assert!(!made.path.exists());
+    assert!(sh(&repo, &["rev-parse", "--verify", "-q", &made.branch]), "its branch stays");
+    std::fs::remove_dir_all(base).unwrap();
+}

@@ -42,6 +42,7 @@ impl ChatApp {
              • Pi CLI: {}\n\
              • OpenCode CLI: {}\n\
              • Antigravity (AGY): {}\n\
+             • ACP agent: {}\n\
              • Workspace: {}",
             find("claude", &self.settings.claude_binary),
             find("codex", &self.settings.codex_binary),
@@ -50,6 +51,8 @@ impl ChatApp {
             find_binary("agy", &self.settings.antigravity_binary)
                 .or_else(|| find_binary("antigravity", &self.settings.antigravity_binary))
                 .map_or("not found".into(), |p| p.display().to_string()),
+            aether_driver::acp::resolve(self.settings.active_acp_command())
+                .map_or("not set up".into(), |(p, _)| p.display().to_string()),
             self.settings.workspace_root
         );
         let chat = &mut self.chats[self.active];
@@ -76,6 +79,7 @@ impl ChatApp {
              • /theme <system|light|dark> — Change appearance\n\
              • /settings — Open settings\n\
              • /usage, /cost — Show token and cost usage\n\
+             • /timer every 30m <prompt> — Send this chat a prompt on a schedule\n\
              • /usage dashboard — Open full analytics dashboard\n\
              • /help — Show available commands\n\n\
              Triggers:\n\
@@ -105,7 +109,7 @@ impl ChatApp {
                 .collect();
             let modes = modes.join("|");
             let compact = match chat.provider {
-                Provider::Antigravity => "",
+                Provider::Antigravity | Provider::Acp | Provider::LocalAgent => "",
                 _ => " • /compact — Compact conversation context\n",
             };
             format!(
@@ -119,6 +123,7 @@ impl ChatApp {
              • /skills — Manage skills\n\
              • /model <name> — Switch model\n\
              • /usage, /cost — Show token and cost usage for {}\n\
+             • /timer every 30m <prompt> — Send this chat a prompt on a schedule\n\
              • /usage dashboard — Open full analytics dashboard\n\
              • /help — Show available commands\n\
              {specific}\n\

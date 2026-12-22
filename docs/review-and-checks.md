@@ -78,6 +78,27 @@ These use the GitHub CLI (`gh`), signed in.
 - A card whose chat works on a branch with a pull request shows it under
   **Pull request**, with its checks. **Send failures to agent** opens the chat
   and puts the end of the failing run's log in your message.
+- **Remote > Create pull request** in the Workspace panel opens a form with a
+  title, a description and a draft switch. **Write with AI** has the chat's
+  agent draft both from the branch's commits and diff, for you to edit.
+  **Create** pushes unpushed commits first, then opens the pull request.
+  Without `gh`, the row opens GitHub's compare page instead.
+- **Send PR comments to agent**, in the same menu and on the card, puts the
+  reviews, comments and unresolved threads of the branch's pull request in your
+  message. Nothing is sent until you send it.
+
+The sparkles button beside **Commit** has the chat's agent write the commit
+message, from the staged changes if there are any, else from all of them. It
+only fills an empty box. Drafting runs the agent read-only, outside the chat,
+and uses its normal quota.
+
+## Pick an element in the browser
+
+The pointer button in the browser panel's toolbar picks an element for the
+agent. Hover to outline one and click it: its page address, selector, text,
+HTML and main styles go into your message, and the page never sees the click.
+Esc, or the button again, cancels. Read what was added before sending; the page
+wrote it.
 
 ## Spend and export
 

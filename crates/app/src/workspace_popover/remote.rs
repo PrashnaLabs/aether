@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use super::model::{
-    BAD_NAME, GhState, NO_COMMIT, NO_GH, RemoteRow, compare_url, footer_error, pr_branch,
+    BAD_NAME, GhState, NEEDS_GH, NO_COMMIT, NO_GH, RemoteRow, compare_url, footer_error, pr_branch,
     publish_args, refusal_reason, remote_row, repo_name_from, repo_name_ok, sync_spoken,
     sync_summary,
 };
@@ -184,15 +184,7 @@ impl ChatApp {
         let (top, upstream, local) =
             (status.top.clone(), status.upstream.clone(), status.branch.clone());
         if self.gh == Some(GhState::Ready) {
-            // --fill drafts title and body from the branch's commits; the browser still asks first
-            let args = ["pr", "create", "--web", "--fill"].map(String::from).to_vec();
-            let task =
-                cx.background_executor().spawn(async move { gh::run(&top, &args, gh::QUICK) });
-            cx.spawn(async move |this, cx| {
-                let Err(e) = task.await else { return };
-                this.update(cx, |this, cx| this.pop_error(e, cx)).ok();
-            })
-            .detach();
+            self.open_pr_view(top, local.unwrap_or_default(), window, cx);
         } else if let Some((name, https)) = self.pop_remote_web()
             && let Some(branch) = pr_branch(upstream.as_deref(), &name, local.as_deref())
         {
@@ -384,7 +376,7 @@ impl ChatApp {
     }
 
     pub(super) fn pop_remote(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let h = self.workspace_pop.rows(6, cx)[1..].to_vec();
+        let h = self.workspace_pop.rows(7, cx)[1..].to_vec();
         let status = self.git_status();
         let ops = status.map(remote_ops);
         let gone = status.is_some_and(|s| s.upstream.is_some() && s.ahead_behind.is_none());
@@ -460,6 +452,23 @@ impl ChatApp {
                     r.on_click(cx.listener(move |this, _, window, cx| {
                         cx.open_url(&url);
                         this.close_workspace_pop(window, cx);
+                    }))
+                })
+                .into_any_element(),
+        );
+        let comments_off = match branch {
+            None => Some("Check out a branch with a pull request"),
+            Some(_) => (self.gh != Some(GhState::Ready)).then_some(NEEDS_GH),
+        };
+        out.push(
+            row("pop-pr-comments", &h[5], "Send PR comments to agent".into(), comments_off, cx)
+                .child(icon(Lucide::MessageSquare, cx))
+                .child(text("Send PR comments to agent", comments_off.map(Into::into), cx))
+                .when(comments_off.is_none(), |r| {
+                    r.on_click(cx.listener(|this, _, window, cx| {
+                        let chat = this.chats[this.active].id;
+                        this.close_workspace_pop(window, cx);
+                        this.send_pr_comments(chat, window, cx);
                     }))
                 })
                 .into_any_element(),

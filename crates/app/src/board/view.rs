@@ -1021,6 +1021,17 @@ impl ChatApp {
                             this.send_ci_failures(id, window, cx)
                         }))
                 });
+            let comments = card.chats.last().copied().map(|chat| {
+                aether_ui::button("board-pr-comments")
+                    .ghost()
+                    .xsmall()
+                    .icon(Lucide::MessageSquare)
+                    .accessibility_label("Send review comments to agent")
+                    .tooltip("Put the open review comments in the message to this card's agent")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.send_pr_comments(chat, window, cx)
+                    }))
+            });
             meta_row(
                 "Pull request",
                 h_flex()
@@ -1038,6 +1049,7 @@ impl ChatApp {
                             .on_click(move |_, _, cx| cx.open_url(&url)),
                     )
                     .children(send)
+                    .children(comments)
                     .child(
                         aether_ui::button("board-pr-refresh")
                             .ghost()

@@ -353,10 +353,14 @@ pub enum Provider {
     OpenCode,
     #[serde(alias = "agy")]
     Antigravity,
+    /// Any agent that speaks the Agent Client Protocol, started by `acp_command`.
+    Acp,
+    /// Aether's own coding agent on a local model; `Local` only chats.
+    LocalAgent,
 }
 
 impl Provider {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::OpenRouter,
         Self::DeepSeek,
         Self::Local,
@@ -365,6 +369,8 @@ impl Provider {
         Self::Pi,
         Self::OpenCode,
         Self::Antigravity,
+        Self::Acp,
+        Self::LocalAgent,
     ];
 
     /// Runs in aether's own agent loop against a model API, not through a CLI.
@@ -383,6 +389,8 @@ impl Provider {
             Self::Pi => "pi",
             Self::OpenCode => "opencode",
             Self::Antigravity => "antigravity",
+            Self::Acp => "acp",
+            Self::LocalAgent => "localagent",
         }
     }
 
@@ -396,6 +404,8 @@ impl Provider {
             Self::Pi => "Pi",
             Self::OpenCode => "OpenCode",
             Self::Antigravity => "Antigravity (AGY)",
+            Self::Acp => "ACP agent",
+            Self::LocalAgent => "Local agent",
         }
     }
 
@@ -409,6 +419,8 @@ impl Provider {
             Self::OpenCode => Some("OpenCode"),
             Self::Pi => Some("Pi"),
             Self::Antigravity => Some("AGY"),
+            Self::Acp => Some("ACP"),
+            Self::LocalAgent => Some("Local agent"),
         }
     }
 }
@@ -453,7 +465,8 @@ impl AccessMode {
             Provider::OpenRouter | Provider::DeepSeek | Provider::Local => &[],
             Provider::Pi => &[Self::ReadOnly, Self::Full],
             Provider::Claude => &[Self::Ask, Self::AutoEdit, Self::Auto, Self::Full],
-            Provider::OpenCode => &[Self::Ask, Self::AutoEdit, Self::Full],
+            Provider::OpenCode | Provider::Acp => &[Self::Ask, Self::AutoEdit, Self::Full],
+            Provider::LocalAgent => &[Self::Ask, Self::ReadOnly, Self::AutoEdit, Self::Full],
             Provider::Codex => &[Self::Ask, Self::ReadOnly, Self::AutoEdit, Self::Auto, Self::Full],
             Provider::Antigravity => &[Self::AutoEdit, Self::Auto, Self::Full],
         }
@@ -467,7 +480,12 @@ pub fn effort_levels(provider: Provider) -> &'static [&'static str] {
         Provider::Pi => &["off", "minimal", "low", "medium", "high", "xhigh", "max"],
         Provider::Antigravity => &["low", "medium", "high", "xhigh", "max"],
         Provider::Codex => &["low", "medium", "high", "xhigh", "max"],
-        Provider::OpenRouter | Provider::DeepSeek | Provider::Local | Provider::OpenCode => &[],
+        Provider::OpenRouter
+        | Provider::DeepSeek
+        | Provider::Local
+        | Provider::OpenCode
+        | Provider::Acp
+        | Provider::LocalAgent => &[],
     }
 }
 
@@ -870,6 +888,18 @@ pub struct ProjectScript {
     pub after_turn: bool,
 }
 
+/// A prompt sent to a chat on a schedule.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PromptTimer {
+    pub chat: i64,
+    /// The schedule as typed, such as `every 30m` or `daily 09:00`.
+    pub when: String,
+    pub prompt: String,
+    /// Unix ms of the next run.
+    pub next_ms: i64,
+}
+
 /// The editor used when opening notes without an explicit editor override.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -924,6 +954,8 @@ pub const AGY_HOME_ENV: &str = "AETHER_AGY_HOME";
 pub struct Account {
     pub provider: Provider,
     pub name: String,
+    /// The CLI's config dir. For an ACP agent the command that starts it, for the
+    /// local agent its server's URL.
     pub dir: String,
 }
 
@@ -981,6 +1013,9 @@ pub struct Settings {
     pub opencode_binary: String,
     #[serde(default)]
     pub antigravity_binary: String,
+    /// The whole command that starts the ACP agent, arguments included.
+    #[serde(default)]
+    pub acp_command: String,
     #[serde(default)]
     pub workspace_root: String,
     /// `"<provider key>:<model id>"`, in the order they were starred.
@@ -1017,6 +1052,12 @@ pub struct Settings {
     pub project_open_in: BTreeMap<String, String>,
     #[serde(default)]
     pub project_scripts: BTreeMap<String, Vec<ProjectScript>>,
+    /// Days a worktree goes unused before Aether removes it; 0 never does.
+    #[serde(default, deserialize_with = "or_default")]
+    pub worktree_cleanup_days: u32,
+    /// Scheduled prompts, in the order they were added.
+    #[serde(default, deserialize_with = "or_default")]
+    pub timers: Vec<PromptTimer>,
     /// Terminal drawer height in px, shared by every chat.
     pub terminal_height: f32,
     /// Option+key in the terminal sends Esc+key instead of the Option character.
@@ -1166,6 +1207,9 @@ impl Settings {
         let var = match provider {
             Provider::Claude => "CLAUDE_CONFIG_DIR",
             Provider::Codex => "CODEX_HOME",
+            Provider::Pi => "PI_CODING_AGENT_DIR",
+            // OpenCode keeps its logins and sessions in one database there
+            Provider::OpenCode => "XDG_DATA_HOME",
             Provider::Antigravity => AGY_HOME_ENV,
             _ => return Vec::new(),
         };
@@ -1193,9 +1237,25 @@ impl Settings {
         }
     }
 
-    /// Base URL of the local OpenAI-compatible server; a bare `host:port` gets `/v1`.
+    /// The command that starts the ACP agent: the active account's, else the one in Settings.
+    pub fn active_acp_command(&self) -> &str {
+        self.active_account(Provider::Acp).map_or(&self.acp_command, |a| &a.dir)
+    }
+
+    /// Base URL of the local OpenAI-compatible server direct chats use.
     pub fn local_base(&self) -> String {
-        let url = self.local_base_url.trim().trim_end_matches('/');
+        Self::base_url(&self.local_base_url)
+    }
+
+    /// Base URL of the server the local agent uses: the active account's, else the direct chats'.
+    pub fn local_agent_base(&self) -> String {
+        let picked = self.active_account(Provider::LocalAgent).map(|a| a.dir.as_str());
+        Self::base_url(picked.unwrap_or(&self.local_base_url))
+    }
+
+    /// `url` as a base URL; a bare `host:port` gets `/v1`, an empty one is Ollama's.
+    fn base_url(url: &str) -> String {
+        let url = url.trim().trim_end_matches('/');
         if url.is_empty() {
             return LOCAL_DEFAULT_URL.into();
         }
@@ -1290,6 +1350,7 @@ impl Default for Settings {
             pi_binary: String::new(),
             opencode_binary: String::new(),
             antigravity_binary: String::new(),
+            acp_command: String::new(),
             workspace_root: String::new(),
             favorite_models: Vec::new(),
             open_in_app: String::new(),
@@ -1303,6 +1364,8 @@ impl Default for Settings {
             pinned_projects: Vec::new(),
             project_open_in: BTreeMap::new(),
             project_scripts: BTreeMap::new(),
+            worktree_cleanup_days: 0,
+            timers: Vec::new(),
             terminal_height: 260.,
             terminal_option_as_meta: false,
             terminal_font_family: String::new(),

@@ -168,13 +168,22 @@ impl ChatApp {
         let default_model = cx.new(|cx| AgentSelectorState::new(window, cx).form());
         let mut binary_inputs = HashMap::new();
         let mut model_inputs = HashMap::new();
+        let mut account_inputs = HashMap::new();
         for p in CLIS {
-            let binary = aether_driver::DriverStartOptions::for_provider(&settings, p, "").binary;
+            // the saved setting, not the active account's command
+            let binary =
+                binary_override(&mut settings.clone(), p).map(std::mem::take).unwrap_or_default();
+            let mut input =
+                |hint: &'static str| cx.new(|cx| InputState::new(window, cx).placeholder(hint));
+            let value = super::accounts::value_hint(p).unwrap_or_default();
+            account_inputs.insert(p, (input("Account name"), input(value)));
             let model = initial_model(&settings, p);
             binary_inputs.insert(
                 p,
                 cx.new(|cx| {
-                    let mut s = InputState::new(window, cx).placeholder("Search PATH");
+                    let hint =
+                        if p == aether_core::Provider::Acp { "goose acp" } else { "Search PATH" };
+                    let mut s = InputState::new(window, cx).placeholder(hint);
                     s.set_value(binary, window, cx);
                     s
                 }),
@@ -225,6 +234,13 @@ impl ChatApp {
                     {
                         this.cycle_side_tab(event.0, window, cx);
                     }
+                },
+            ),
+            cx.subscribe_in(
+                &browser,
+                window,
+                |this, _, event: &crate::browser::ElementPicked, window, cx| {
+                    this.add_to_composer(&event.0, window, cx)
                 },
             ),
             // a page swap unmounts the focused field; keep keys and menu items on the app
@@ -579,6 +595,7 @@ impl ChatApp {
             default_model,
             binary_inputs,
             model_inputs,
+            account_inputs,
             context_lengths: HashMap::new(),
             claude_plan_usage: None,
             provider_plan_usages: HashMap::new(),
@@ -638,6 +655,8 @@ impl ChatApp {
             worktrees: None,
             // tests: no real ~/.aether worktree scan; its tokio wakeup aborts gpui tests
             listing_worktrees: cfg!(test),
+            cleaning: false,
+            cleanup_at: 0,
             external: Vec::new(),
             scan_run: 0,
             scanning: false,
@@ -854,6 +873,8 @@ impl ChatApp {
             loop {
                 cx.background_executor().timer(Duration::from_secs(30)).await;
                 let tick = this.update_in(cx, |this, window, cx| {
+                    this.run_timers(window, cx);
+                    this.run_cleanup_if_due(window, cx);
                     if window.is_window_active() {
                         this.refresh_branches(None, cx);
                         this.refresh_project_page(cx);

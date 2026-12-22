@@ -16,6 +16,24 @@ fn account_env_follows_the_chosen_account_per_provider() {
     assert_eq!(s.account_env(Provider::Codex), pair("CODEX_HOME", "/w/codex"));
     assert_eq!(s.account_env(Provider::Antigravity), pair(AGY_HOME_ENV, "/w/agy/a@x.com"));
     assert!(s.account_env(Provider::OpenCode).is_empty());
+    for (provider, dir) in [
+        (Provider::OpenCode, "/w/oc"),
+        (Provider::Pi, "/w/pi"),
+        (Provider::Acp, "goose acp"),
+        (Provider::LocalAgent, "box:8080"),
+    ] {
+        s.accounts.push(Account { provider, name: "two".into(), dir: dir.into() });
+    }
+    assert_eq!(s.active_acp_command(), "");
+    assert_eq!(s.local_agent_base(), LOCAL_DEFAULT_URL);
+    for p in [Provider::OpenCode, Provider::Pi, Provider::Acp, Provider::LocalAgent] {
+        s.default_accounts.insert(p.key().into(), "two".into());
+    }
+    assert_eq!(s.account_env(Provider::OpenCode), pair("XDG_DATA_HOME", "/w/oc"));
+    assert_eq!(s.account_env(Provider::Pi), pair("PI_CODING_AGENT_DIR", "/w/pi"));
+    assert_eq!(s.active_acp_command(), "goose acp");
+    assert_eq!(s.local_agent_base(), "http://box:8080/v1");
+    assert_eq!(s.local_base(), LOCAL_DEFAULT_URL, "direct chats keep their server");
     s.default_accounts.insert("claude".into(), "blank".into());
     assert!(s.account_env(Provider::Claude).is_empty());
     s.default_accounts.insert("claude".into(), "gone".into());
@@ -77,7 +95,7 @@ fn provider_keys_match_their_saved_names() {
     for p in Provider::ALL {
         assert_eq!(serde_json::to_string(&p).unwrap(), format!("\"{}\"", p.key()));
     }
-    assert_eq!(Provider::ALL.len(), 8);
+    assert_eq!(Provider::ALL.len(), 10);
     assert_eq!(Provider::ALL[0], Provider::OpenRouter);
     assert_eq!(Provider::DeepSeek.key(), "deepseek");
     assert_eq!(Provider::Claude.label(), "Claude Code");

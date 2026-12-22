@@ -12,6 +12,8 @@ pub fn provider_icon_path(provider: Provider) -> &'static str {
         Provider::Pi => "icons/provider-pi.svg",
         Provider::OpenCode => "icons/provider-opencode.svg",
         Provider::Antigravity => "icons/provider-antigravity.svg",
+        Provider::Acp => "icons/provider-acp.svg",
+        Provider::LocalAgent => "icons/provider-localagent.svg",
     }
 }
 
@@ -22,7 +24,11 @@ pub fn provider_tint(provider: Provider) -> Hsla {
         Provider::Antigravity => 0x5eead4,
         Provider::OpenCode => 0x93a9ff,
         Provider::DeepSeek => 0x4d6bfe,
-        Provider::Codex | Provider::OpenRouter | Provider::Local => 0xc9ccd6,
+        Provider::Codex
+        | Provider::OpenRouter
+        | Provider::Local
+        | Provider::Acp
+        | Provider::LocalAgent => 0xc9ccd6,
     })
     .into()
 }
@@ -31,7 +37,11 @@ pub fn provider_tint(provider: Provider) -> Hsla {
 pub fn provider_icon(provider: Provider) -> Icon {
     let icon = Icon::empty().path(provider_icon_path(provider));
     match provider {
-        Provider::Codex | Provider::OpenRouter | Provider::Local => icon,
+        Provider::Codex
+        | Provider::OpenRouter
+        | Provider::Local
+        | Provider::Acp
+        | Provider::LocalAgent => icon,
         _ => icon.text_color(provider_tint(provider)),
     }
 }

@@ -88,6 +88,24 @@ fn ipc_messages_decode_shortcuts_and_location_changes() {
 }
 
 #[test]
+fn a_picked_element_is_read_clipped_and_fenced() {
+    let raw = r##"aether:picked:{"selector": "#a", "text": "Hi", "html": "<b>```` x</b>"}"##;
+    let Some(IpcMessage::Picked(picked)) = parse_ipc_message(raw) else { panic!("not a pick") };
+    let text = picked_text("https://example.com/", &picked);
+    assert!(text.starts_with("The element I picked on https://example.com/:"), "{text}");
+    // the page's own backticks can't close the fence
+    assert_eq!(text.matches("`````").count(), 2, "{text}");
+    assert!(text.contains("selector: #a\ntext: Hi\n\n<b>"), "{text}");
+
+    let long = Picked { html: "x".repeat(PICK_CAP), ..Picked::default() };
+    assert!(picked_text("https://example.com/", &long).len() < 4000);
+    assert_eq!(parse_ipc_message("aether:pick-canceled"), Some(IpcMessage::PickCanceled));
+    assert_eq!(parse_ipc_message("aether:picked:nope"), None);
+    let huge = format!("aether:picked:{{\"html\": \"{}\"}}", "x".repeat(PICK_CAP));
+    assert_eq!(parse_ipc_message(&huge), None);
+}
+
+#[test]
 fn same_url_normalizes_root_slash_and_origin_case() {
     assert!(same_url("https://example.com", "https://example.com/"));
     assert!(same_url("HTTPS://Example.COM", "https://example.com/"));

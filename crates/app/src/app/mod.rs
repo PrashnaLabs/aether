@@ -37,6 +37,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{App, Context, Entity, FocusHandle, SharedString, Subscription, Window, px};
 
+mod accounts;
 mod agy_accounts;
 mod api_keys;
 pub(crate) use api_keys::key_hint;
@@ -58,19 +59,21 @@ mod sidebar;
 pub(crate) use session_ui::{SessionHandle, SessionState};
 mod start;
 pub(crate) mod status_bar;
+mod timer;
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod touch_bar;
 mod watch;
 pub(crate) use watch::{WATCH_STRIP, watch_item};
 mod worktree;
 
-pub(crate) use chat::Bulk;
+pub(crate) use chat::{Bulk, commit_prompt, pr_prompt, split_pr, unfenced};
 pub(crate) use format::{
     chat_markdown, display_path, format_full, format_time, now_ms, spend_text,
 };
 pub(crate) use providers::{picker_value, stored_model};
 use sidebar::folder_label;
 use worktree::SetupJob;
+pub(crate) use worktree::cleanup::CLEANUP_DAYS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -88,8 +91,15 @@ pub(crate) enum Page {
     Org,
 }
 
-pub(crate) const CLIS: [Provider; 5] =
-    [Provider::Claude, Provider::Codex, Provider::Pi, Provider::OpenCode, Provider::Antigravity];
+pub(crate) const CLIS: [Provider; 7] = [
+    Provider::Claude,
+    Provider::Codex,
+    Provider::Pi,
+    Provider::OpenCode,
+    Provider::Antigravity,
+    Provider::Acp,
+    Provider::LocalAgent,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum ChatViewMode {
@@ -537,6 +547,8 @@ pub(crate) struct ChatApp {
     pub(crate) default_model: Entity<AgentSelectorState>,
     pub(crate) binary_inputs: HashMap<Provider, Entity<InputState>>,
     pub(crate) model_inputs: HashMap<Provider, Entity<InputState>>,
+    /// Name, and command or URL, of the account being added per provider.
+    pub(crate) account_inputs: HashMap<Provider, (Entity<InputState>, Entity<InputState>)>,
     context_lengths: HashMap<String, u64>,
     claude_plan_usage: Option<PlanUsage>,
     provider_plan_usages: HashMap<Provider, PlanUsage>,
@@ -617,6 +629,10 @@ pub(crate) struct ChatApp {
     /// The Settings cleanup list; `None` until first loaded.
     pub(crate) worktrees: Option<Vec<Listed>>,
     pub(crate) listing_worktrees: bool,
+    /// Unused worktrees are being looked for or removed.
+    pub(crate) cleaning: bool,
+    /// Unix ms from which the automatic worktree cleanup may run next.
+    cleanup_at: i64,
     pub(crate) external: Vec<ExternalAgent>,
     scan_run: u64,
     pub(crate) scanning: bool,

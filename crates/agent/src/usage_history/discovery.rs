@@ -41,7 +41,11 @@ pub(super) fn provider_roots(provider: UsageProvider) -> Vec<PathBuf> {
                 .unwrap_or_else(|| home.join(".local/share"));
             vec![data.join("opencode/storage/message")]
         }
-        UsageProvider::OpenRouter | UsageProvider::DeepSeek | UsageProvider::Local => Vec::new(),
+        UsageProvider::OpenRouter
+        | UsageProvider::DeepSeek
+        | UsageProvider::Local
+        | UsageProvider::Acp
+        | UsageProvider::LocalAgent => Vec::new(),
     }
 }
 
@@ -296,8 +300,10 @@ pub(super) fn read_transcript_records(
             )
             .ok()
         }
-        UsageProvider::OpenRouter | UsageProvider::DeepSeek | UsageProvider::Local => {
-            Some(Vec::new())
-        }
+        UsageProvider::OpenRouter
+        | UsageProvider::DeepSeek
+        | UsageProvider::Local
+        | UsageProvider::Acp
+        | UsageProvider::LocalAgent => Some(Vec::new()),
     }
 }

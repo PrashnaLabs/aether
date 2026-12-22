@@ -5,7 +5,11 @@ use super::{MAX_SUGGESTIONS, Pick, SlashCommand};
 use crate::app::{ChatApp, Page, picker_value};
 
 pub(crate) fn prompt_commands(provider: Provider) -> &'static [&'static str] {
-    if provider == Provider::Antigravity { &[] } else { &["compact"] }
+    if matches!(provider, Provider::Antigravity | Provider::Acp | Provider::LocalAgent) {
+        &[]
+    } else {
+        &["compact"]
+    }
 }
 
 impl ChatApp {
@@ -167,6 +171,12 @@ impl ChatApp {
                 SlashCommand::Handoff(target),
             ));
         }
+
+        all.push((
+            "timer".into(),
+            "Send this chat a prompt on a schedule, or list timers".into(),
+            SlashCommand::Prefill("/timer ".into()),
+        ));
 
         // Shared appearance & page navigation
         for appearance in Appearance::ALL {

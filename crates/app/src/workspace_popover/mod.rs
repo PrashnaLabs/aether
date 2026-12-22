@@ -2,7 +2,7 @@ use crate::session_workspace::WindowId;
 use std::path::{Path, PathBuf};
 
 use aether_git::Branches;
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::v_flex;
 use gpui_kit::{
     AnyElement, App, Context, Entity, FocusHandle, Role, SharedString, Window, actions, div,
@@ -14,6 +14,7 @@ use crate::app::ChatApp;
 mod branch;
 pub(crate) mod gh;
 mod model;
+mod pull_request;
 mod remote;
 mod rows;
 mod scripts;
@@ -47,6 +48,14 @@ pub(crate) struct WorkspacePopover {
     pub(crate) publish_private: bool,
     pub(crate) publishing: bool,
     pub(crate) gh_checking: bool,
+    pub(crate) pr_title: Entity<InputState>,
+    pub(crate) pr_body: Entity<TextareaState>,
+    pub(crate) pr_draft: bool,
+    /// The repo and branch the typed pull request text is for.
+    pub(crate) pr_for: Option<(PathBuf, String)>,
+    /// The agent is writing the pull request's text.
+    pub(crate) pr_writing: bool,
+    pub(crate) pr_creating: bool,
     rows: Vec<FocusHandle>,
 }
 
@@ -54,6 +63,11 @@ impl WorkspacePopover {
     pub(crate) fn new(window: &mut Window, cx: &mut App) -> Self {
         let branch_query =
             cx.new(|cx| InputState::new(window, cx).placeholder("Search or create a branch…"));
+        let pr_body = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(4, 12)
+                .placeholder("What changed and why, in Markdown")
+        });
         let mut input = |hint| cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         Self {
             view: PopView::Main,
@@ -69,6 +83,12 @@ impl WorkspacePopover {
             publish_private: true,
             publishing: false,
             gh_checking: false,
+            pr_title: input("Add login form"),
+            pr_body,
+            pr_draft: false,
+            pr_for: None,
+            pr_writing: false,
+            pr_creating: false,
             rows: Vec::new(),
         }
     }
@@ -87,6 +107,7 @@ impl WorkspacePopover {
             PopView::Script(_) => Some(&self.script_name),
             PopView::Branch => Some(&self.branch_query),
             PopView::Publish => Some(&self.publish_name),
+            PopView::PullRequest => Some(&self.pr_title),
             PopView::Main
             | PopView::Location
             | PopView::Apps
@@ -154,7 +175,10 @@ impl ChatApp {
     fn pop_move(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
         let pop = &self.workspace_pop;
         let at = pop.rows.iter().position(|row| row.is_focused(window));
-        let field = matches!(pop.view, PopView::Branch | PopView::Publish | PopView::Script(_));
+        let field = matches!(
+            pop.view,
+            PopView::Branch | PopView::Publish | PopView::PullRequest | PopView::Script(_)
+        );
         match pop_step(at, field, down) {
             Some(Stop::Row(to)) => {
                 if let Some(row) = pop.rows.get(to) {

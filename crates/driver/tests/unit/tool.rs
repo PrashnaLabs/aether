@@ -518,3 +518,28 @@ fn append_output_ignores_details_without_output() {
     append_output(&mut detail, "more");
     assert_eq!(detail, ToolDetail::Read { path: "a".into(), range: None });
 }
+
+#[cfg(unix)]
+#[test]
+fn a_link_out_of_the_folder_counts_as_outside() {
+    let base = std::env::temp_dir().join(format!("aether-inside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let cwd = base.join("work");
+    std::fs::create_dir_all(cwd.join("src")).unwrap();
+    std::fs::create_dir_all(base.join("other")).unwrap();
+    std::os::unix::fs::symlink(base.join("other"), cwd.join("out")).unwrap();
+    std::os::unix::fs::symlink(base.join("missing"), cwd.join("dangling")).unwrap();
+    for (path, inside) in [
+        ("src/a.rs", true),
+        ("new/deep/a.rs", true),
+        ("src/../a.rs", true),
+        ("../other/a.rs", false),
+        ("out/a.rs", false),
+        ("dangling", false),
+        (".git/hooks/pre-commit", false),
+        ("/etc/hosts", false),
+    ] {
+        assert_eq!(resolve_in(&cwd, path).1, inside, "{path}");
+    }
+    std::fs::remove_dir_all(&base).unwrap();
+}

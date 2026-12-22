@@ -16,7 +16,7 @@ use gpui_kit::{Anchor, AnyElement, Context, Entity, Window, div, prelude::*, px,
 use super::rows::{changed_files, file_key};
 use super::{Feedback, Job, Loaded};
 use crate::actions::{COMMIT_CONTEXT, CommitChanges};
-use crate::app::{ChatApp, format_full};
+use crate::app::{ChatApp, commit_prompt, format_full, unfenced};
 
 /// The commit button's label, or why it's off.
 fn commit_state(staged: usize, changed: usize, message: &str) -> Result<String, &'static str> {
@@ -361,6 +361,56 @@ impl ChatApp {
         }
     }
 
+    /// Has the chat's agent write the message for what the next commit takes.
+    fn write_commit_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((folder, top)) = self.git_target() else { return };
+        if self.git.drafting {
+            return;
+        }
+        let staged = self.git_status().is_some_and(|s| s.changes.iter().any(|c| c.staged));
+        self.git.drafting = true;
+        self.git.feedback = None;
+        let task = self.agent.git_commit_context(top, staged);
+        cx.spawn_in(window, async move |this, cx| {
+            let context = task.await;
+            this.update_in(cx, |this, window, cx| match context {
+                Err(e) => this.commit_message_written(&folder, Err(e), window, cx),
+                Ok(context) => {
+                    this.draft_text(commit_prompt(&context), window, cx, move |this, r, w, cx| {
+                        this.commit_message_written(&folder, r, w, cx)
+                    })
+                }
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn commit_message_written(
+        &mut self,
+        folder: &PathBuf,
+        written: Result<String, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.git.drafting = false;
+        match written {
+            // fills the box only if it's still empty
+            Ok(text) => self.set_commit_draft(Some(folder), Some(unfenced(&text)), window, cx),
+            Err(e) => {
+                self.git.feedback = Some(Feedback {
+                    folder: Some(folder.clone()),
+                    error: true,
+                    text: "Couldn't write a message".into(),
+                    detail: Some(e.into()),
+                    remote: false,
+                })
+            }
+        }
+        cx.notify();
+    }
+
     /// After a commit, clears `folder`'s message; after an undo, puts the
     /// undone message back unless something new was typed.
     fn set_commit_draft(
@@ -440,6 +490,20 @@ impl ChatApp {
         if changed == 0 && !feedback {
             return None;
         }
+        let drafting = self.git.drafting;
+        let typed = !message.trim().is_empty();
+        let write_button = aether_ui::button("git-write-message")
+            .outline()
+            .icon(Lucide::Sparkles)
+            .accessibility_label("Write commit message with AI")
+            .tooltip(if typed {
+                "Clear the message to have the agent write one"
+            } else {
+                "Have this chat's agent write the message"
+            })
+            .loading(drafting)
+            .disabled(typed || drafting)
+            .on_click(cx.listener(|this, _, window, cx| this.write_commit_message(window, cx)));
         let commit_button = (changed > 0).then(|| {
             let (label, reason) = match &commit {
                 Ok(label) => (label.clone(), None),
@@ -462,14 +526,15 @@ impl ChatApp {
             let allowed = CommitAction::ALL.map(|a| (a, commit_allowed(status, &message, a)));
             let (view, busy) = (cx.entity(), job.is_some());
             // both halves share one variant; a bright caret beside a disabled commit reads wrong
-            DropdownButton::new("git-commit-split")
+            let split = DropdownButton::new("git-commit-split")
                 .button(button)
                 .when(!blocked, |split| split.primary())
                 .w_full()
                 .menu_accessibility_label("More commit actions")
                 .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                     commit_menu(menu, &view, &allowed, busy)
-                })
+                });
+            h_flex().gap_2().child(write_button).child(div().flex_1().min_w_0().child(split))
         });
         Some(IntoElement::into_any_element(
             v_flex()

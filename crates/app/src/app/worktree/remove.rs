@@ -81,7 +81,10 @@ impl ChatApp {
 
     /// Why the worktree at `path` can't go right now: a chat in it is running,
     /// or a second chat works there. Else the chat bound to it, if any.
-    fn remove_blocker(&self, path: &Path) -> Result<Option<usize>, (&'static str, String)> {
+    pub(super) fn remove_blocker(
+        &self,
+        path: &Path,
+    ) -> Result<Option<usize>, (&'static str, String)> {
         let users = self.worktree_users(path);
         let busy = users.iter().find(|&&ix| {
             self.chats[ix].cancel.is_some()
@@ -105,7 +108,7 @@ impl ChatApp {
         Ok(owner)
     }
 
-    fn set_removing(&mut self, target: &RemoveTarget, job: Option<WorktreeJob>) {
+    pub(super) fn set_removing(&mut self, target: &RemoveTarget, job: Option<WorktreeJob>) {
         if job.is_some() {
             self.removing.insert(target.path.clone());
         } else {
@@ -295,7 +298,7 @@ impl ChatApp {
     }
 
     /// Chats bound to the removed worktree at `path` keep its branch and stay removed across restarts.
-    fn forget_worktree(&mut self, path: &Path) {
+    pub(super) fn forget_worktree(&mut self, path: &Path) {
         for ix in 0..self.chats.len() {
             if Path::new(&self.chats[ix].worktree_path) == path {
                 self.chats[ix].worktree_path.clear();
@@ -332,11 +335,11 @@ impl ChatApp {
 
 /// A worktree to remove, with the chat bound to it, if any.
 #[derive(Clone)]
-struct RemoveTarget {
-    path: PathBuf,
+pub(super) struct RemoveTarget {
+    pub(super) path: PathBuf,
     /// Repo it came from; used when its folder is already gone.
-    project: PathBuf,
-    chat: Option<i64>,
+    pub(super) project: PathBuf,
+    pub(super) chat: Option<i64>,
 }
 
 /// "3 uncommitted changes: a.rs, b.rs, c.rs and 2 more".

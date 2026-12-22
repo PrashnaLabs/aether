@@ -226,7 +226,7 @@ impl Drop for LeadServer {
     }
 }
 
-/// Kills every lead chat's own `opencode serve`; for app quit, where drivers never drop.
+/// Kills every chat's own `opencode serve`; for app quit, where drivers never drop.
 pub fn kill_lead_servers() {
     let pids = LEAD_PIDS.lock().unwrap_or_else(|e| e.into_inner());
     for pid in pids.iter() {
@@ -244,14 +244,17 @@ pub(super) fn lead_config(lead: &LeadTools) -> String {
     .to_string()
 }
 
-fn serve(cmd: &mut Command, lead: Option<(&LeadTools, &str)>) {
-    let Some((lead, password)) = lead else {
+/// `own` makes it a private server with that password, else the shared service.
+fn serve(cmd: &mut Command, own: Option<(Option<&LeadTools>, &str)>) {
+    let Some((lead, password)) = own else {
         cmd.args(["serve", "--service"]);
         return;
     };
     cmd.args(["serve", "--port", "0", "--hostname", "127.0.0.1"])
-        .env("OPENCODE_SERVER_PASSWORD", password)
-        .env("OPENCODE_CONFIG_CONTENT", lead_config(lead));
+        .env("OPENCODE_SERVER_PASSWORD", password);
+    if let Some(lead) = lead {
+        cmd.env("OPENCODE_CONFIG_CONTENT", lead_config(lead));
+    }
 }
 
 fn listening_url(line: &str) -> Option<String> {
@@ -296,7 +299,11 @@ pub(super) fn connect(
     tx: &UnboundedSender<Update>,
 ) -> Result<(Api, Option<LeadServer>), String> {
     let connected = match &opts.lead {
-        Some(lead) => connect_lead(opts, lead, tx).map(|(api, server)| (api, Some(server))),
+        Some(lead) => connect_own(opts, Some(lead), tx).map(|(api, server)| (api, Some(server))),
+        // the shared service runs on the CLI's own login, so an account needs a server of its own
+        None if !opts.env.is_empty() => {
+            connect_own(opts, None, tx).map(|(api, server)| (api, Some(server)))
+        }
         None => connect_inner(opts, tx).map(|api| (api, None)),
     };
     let (api, server) = connected.inspect_err(|_| {
@@ -306,16 +313,17 @@ pub(super) fn connect(
     Ok((api, server))
 }
 
-fn connect_lead(
+/// Starts a server only this chat uses.
+fn connect_own(
     opts: &DriverStartOptions,
-    lead: &LeadTools,
+    lead: Option<&LeadTools>,
     tx: &UnboundedSender<Update>,
 ) -> Result<(Api, LeadServer), String> {
     startup(tx, NoticeState::Running, "Starting OpenCode service");
     let mut cmd = command(opts, "opencode").ok_or_else(|| {
         "opencode is not installed; install it or set an explicit binary path".to_string()
     })?;
-    let password = password().map_err(|e| format!("opencode lead password failed: {e}"))?;
+    let password = password().map_err(|e| format!("opencode server password failed: {e}"))?;
     serve(&mut cmd, Some((lead, &password)));
     let (_, err) = log_stdio();
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(err);
@@ -331,12 +339,12 @@ fn connect_lead(
     });
     let url = url.recv_timeout(Duration::from_secs(20)).map_err(|e| {
         let why = match e {
-            RecvTimeoutError::Timeout => "opencode lead server did not start within 20 s",
-            RecvTimeoutError::Disconnected => "opencode lead server exited at startup",
+            RecvTimeoutError::Timeout => "opencode server did not start within 20 s",
+            RecvTimeoutError::Disconnected => "opencode server exited at startup",
         };
         format!("{why}\n{}", service_log_tail(20)).trim_end().to_string()
     })?;
-    let api = Api::dedicated(url, password).ok_or("opencode lead server did not answer")?;
+    let api = Api::dedicated(url, password).ok_or("opencode server did not answer")?;
     startup(tx, NoticeState::Done, "Service ready");
     Ok((api, server))
 }

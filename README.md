@@ -61,9 +61,12 @@ worktrees, steering a running agent, and reviewing its changes.
 ## Features
 
 - **Every agent in one place.** Chat with Claude Code, Codex, OpenCode, Pi, and
-  Antigravity through their own CLIs, with any OpenRouter or DeepSeek model
+  Antigravity through their own CLIs, with any other agent that speaks the
+  [Agent Client Protocol](docs/acp.md), with any OpenRouter or DeepSeek model
   directly, or with models on your own machine through Ollama, LM Studio, or
-  any OpenAI-compatible server.
+  any OpenAI-compatible server. The [local agent](docs/local-agent.md) edits
+  files and runs commands with those too, and every provider can have
+  [several accounts](docs/accounts.md).
   Tool approvals, questions, plans, and subagents show up in one transcript.
 - **Side by side.** Split, float, or detach sessions into their own windows.
   Layouts, drafts, and window positions come back after a restart.
@@ -74,13 +77,18 @@ worktrees, steering a running agent, and reviewing its changes.
   own model, and heads hire cheap workers under rules you set. Off by default;
   see [docs/organization.md](docs/organization.md).
 - **Git and worktrees.** Review changes, switch branches, and give each chat
-  its own worktree.
+  its own worktree. [Unused worktrees](docs/worktree-cleanup.md) can be removed
+  by hand or on a schedule.
 - **Review agent work.** Undo a turn's file changes, run checks after each
   turn, comment on diff lines, get a second opinion from another agent, and
-  race one task across several agents. See
+  race one task across several agents. The agent can write the commit message
+  and the pull request, and take its review comments back. See
   [docs/review-and-checks.md](docs/review-and-checks.md).
 - **Terminals and files.** Split terminals, a file explorer and editor with
-  syntax highlighting, quick open, an image viewer, and a browser panel.
+  syntax highlighting, quick open, an image viewer, and a browser panel where
+  you can pick a page element for the agent.
+- **Timers.** `/timer weekdays 09:00 <prompt>` sends a chat a prompt on a
+  schedule while Aether is open.
 - **Usage at a glance.** Token and cost history across providers.
 - **The rest of your desk.** Notes, a watch list for running agents, on-device
   dictation, a command palette, and Touch Bar support.

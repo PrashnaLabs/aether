@@ -29,6 +29,12 @@ pub(crate) fn setup_state(provider: Provider, probe: Option<&ProviderProbe>) -> 
         (_, false) if provider == Provider::Antigravity => {
             "Not installed. Get it from antigravity.google".into()
         }
+        (_, false) if provider == Provider::Acp => {
+            "Not set up. Add its command in Settings → Coding agents".into()
+        }
+        (_, false) if provider == Provider::LocalAgent => {
+            "No local model found. Start Ollama or LM Studio".into()
+        }
         (_, false) => "Not installed".into(),
         (Some(why), true) => why.clone(),
         (None, true) => match &probe.version {
