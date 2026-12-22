@@ -79,6 +79,7 @@ pub fn probe(provider: Provider, settings: &Settings) -> ProviderProbe {
         Provider::Antigravity => "agy",
         Provider::OpenRouter | Provider::DeepSeek => return ProviderProbe::default(),
         Provider::Local => return local_probe(&settings.local_base()),
+        Provider::Acp => return acp_probe(&settings.acp_command),
     };
     let opts = DriverStartOptions::for_provider(settings, provider, home_dir());
     let path = find_binary(name, &opts.binary);
@@ -109,6 +110,15 @@ pub fn probe(provider: Provider, settings: &Settings) -> ProviderProbe {
         Vec::new()
     };
     ProviderProbe { installed, path, models, commands, version, status, chips, degraded }
+}
+
+/// Only looks the program up: starting an unknown agent to ask it for models could cost money.
+fn acp_probe(command: &str) -> ProviderProbe {
+    let path = crate::acp::resolve(command).map(|(path, _)| path);
+    let (status, degraded) = probe_status(path.is_some(), false, None);
+    let chips = path.iter().flat_map(|_| version::capabilities(Provider::Acp));
+    let chips = chips.map(|c| c.to_string()).collect();
+    ProviderProbe { installed: path.is_some(), path, status, chips, degraded, ..Default::default() }
 }
 
 /// Claude's `/model` catalog and slash commands via the SDK initialize: no model turn, no saved session.
@@ -268,7 +278,7 @@ fn fallback_models(provider: Provider, opts: &DriverStartOptions) -> Vec<CliMode
         Provider::OpenCode => ("opencode", &["models"]),
         Provider::DeepSeek => return deepseek_models(),
         Provider::Local => return Vec::new(),
-        Provider::OpenRouter => return Vec::new(),
+        Provider::OpenRouter | Provider::Acp => return Vec::new(),
     };
     let models = list_output(opts, name, args, LIST_TIMEOUT)
         .map(|out| match provider {

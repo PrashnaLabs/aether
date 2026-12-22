@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use aether_core::{AccessMode, Answer, Attachment, Provider, Settings, Update};
 use futures::channel::mpsc::UnboundedSender;
 
+pub mod acp;
 pub mod agy_accounts;
 pub mod antigravity;
 pub mod catalog;
@@ -16,6 +17,7 @@ pub mod spawn;
 mod tool;
 pub mod version;
 
+pub use acp::AcpDriver;
 pub use antigravity::AntigravityDriver;
 pub use catalog::{CliModel, ProviderProbe};
 pub use claude::ClaudeDriver;
@@ -73,6 +75,7 @@ impl DriverStartOptions {
             Provider::Pi => ("pi", s.pi_binary.clone()),
             Provider::OpenCode => ("opencode", s.opencode_binary.clone()),
             Provider::Antigravity => ("antigravity", s.antigravity_binary.clone()),
+            Provider::Acp => ("acp", s.acp_command.clone()),
             Provider::OpenRouter | Provider::DeepSeek | Provider::Local => {
                 return Self {
                     binary: String::new(),

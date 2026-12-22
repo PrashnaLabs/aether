@@ -15,8 +15,8 @@ use aether_core::{
     native_image_split,
 };
 use aether_driver::{
-    AntigravityDriver, ClaudeDriver, CodexDriver, Driver, DriverStartOptions, LeadTools,
-    OpencodeDriver, PiDriver, ProviderProbe, catalog, opencode,
+    AcpDriver, AntigravityDriver, ClaudeDriver, CodexDriver, Driver, DriverStartOptions, LeadTools,
+    OpencodeDriver, PiDriver, ProviderProbe, acp, catalog, opencode,
 };
 use aether_git::worktree::{self, Bases, Listed, RemoveCheck, RemoveError, Start, Worktree};
 use aether_git::{self as git, BranchInfo};
@@ -1127,6 +1127,7 @@ fn real_driver(
         Provider::Pi => Box::new(PiDriver::spawn(opts, tx)),
         Provider::OpenCode => Box::new(OpencodeDriver::spawn(opts, tx)),
         Provider::Antigravity => Box::new(AntigravityDriver::spawn(opts, tx)),
+        Provider::Acp => Box::new(AcpDriver::spawn(opts, tx)),
         Provider::OpenRouter | Provider::DeepSeek | Provider::Local => {
             unreachable!("{p:?} has no driver")
         }
@@ -1271,6 +1272,10 @@ fn missing_binary_error(provider: Provider, settings: &Settings) -> Option<Strin
                 return None;
             }
             return Some("agy is not installed; install it or set an explicit binary path".into());
+        }
+        Provider::Acp => {
+            let command = settings.acp_command.as_str();
+            return acp::resolve(command).is_none().then(|| acp::missing(command));
         }
         Provider::OpenRouter | Provider::DeepSeek | Provider::Local => return None,
     };

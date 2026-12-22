@@ -89,8 +89,14 @@ pub(crate) enum Page {
     Org,
 }
 
-pub(crate) const CLIS: [Provider; 5] =
-    [Provider::Claude, Provider::Codex, Provider::Pi, Provider::OpenCode, Provider::Antigravity];
+pub(crate) const CLIS: [Provider; 6] = [
+    Provider::Claude,
+    Provider::Codex,
+    Provider::Pi,
+    Provider::OpenCode,
+    Provider::Antigravity,
+    Provider::Acp,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum ChatViewMode {

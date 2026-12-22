@@ -37,7 +37,8 @@ pub(crate) fn resume_command(
         Provider::Pi => ("pi", "--session", &s.pi_binary),
         Provider::OpenCode => ("opencode", "--session", &s.opencode_binary),
         Provider::Antigravity => ("agy", "--conversation", &s.antigravity_binary),
-        Provider::OpenRouter | Provider::DeepSeek | Provider::Local => return None,
+        // the protocol has no command that opens a session in a terminal
+        Provider::OpenRouter | Provider::DeepSeek | Provider::Local | Provider::Acp => return None,
     };
     if session.is_empty() {
         return None;

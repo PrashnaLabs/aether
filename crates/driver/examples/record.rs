@@ -185,6 +185,7 @@ fn main() {
         "opencode" => Box::new(OpencodeDriver::spawn(opts, tx)),
         "pi" => Box::new(PiDriver::spawn(opts, tx)),
         "agy" => Box::new(AntigravityDriver::spawn(opts, tx)),
+        "acp" => Box::new(aether_driver::AcpDriver::spawn(opts, tx)),
         other => {
             eprintln!("unknown provider: {other}\n{USAGE}");
             std::process::exit(1);

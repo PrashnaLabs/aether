@@ -108,10 +108,11 @@ pub enum UsageProvider {
     OpenRouter,
     DeepSeek,
     Local,
+    Acp,
 }
 
 impl UsageProvider {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 9;
     pub const ALL: [UsageProvider; Self::COUNT] = [
         UsageProvider::Claude,
         UsageProvider::Codex,
@@ -121,6 +122,7 @@ impl UsageProvider {
         UsageProvider::OpenRouter,
         UsageProvider::DeepSeek,
         UsageProvider::Local,
+        UsageProvider::Acp,
     ];
 
     pub fn label(self) -> &'static str {
@@ -133,6 +135,7 @@ impl UsageProvider {
             UsageProvider::OpenRouter => "OpenRouter",
             UsageProvider::DeepSeek => "DeepSeek",
             UsageProvider::Local => "Local models",
+            UsageProvider::Acp => "ACP agent",
         }
     }
 
@@ -146,6 +149,7 @@ impl UsageProvider {
             UsageProvider::OpenRouter => 5,
             UsageProvider::DeepSeek => 6,
             UsageProvider::Local => 7,
+            UsageProvider::Acp => 8,
         }
     }
 
@@ -159,6 +163,7 @@ impl UsageProvider {
             Provider::OpenRouter => UsageProvider::OpenRouter,
             Provider::DeepSeek => UsageProvider::DeepSeek,
             Provider::Local => UsageProvider::Local,
+            Provider::Acp => UsageProvider::Acp,
         }
     }
 }

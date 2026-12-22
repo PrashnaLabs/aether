@@ -16,6 +16,7 @@ CLI at launch:
 | Pi | A Pi extension (`pi-lead.ts` in Aether's config dir) loaded with `-e`; tools appear as `aether_*` |
 | OpenCode | `OPENCODE_CONFIG_CONTENT` with the `aether` MCP entry for its local server |
 | Antigravity | One-time global registration via `agy mcp add aether <aether exe> mcp` (see below); token reaches the server through `agy`'s process env |
+| ACP agent | The `mcpServers` list of the session Aether opens |
 
 OpenRouter chats cannot be leads; child chats cannot be leads. A lead can
 run at most `max_children` children at once (default 8, configurable in

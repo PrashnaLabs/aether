@@ -561,6 +561,7 @@ fn provider_name(provider: &Provider) -> &'static str {
         Provider::Pi => "pi",
         Provider::OpenCode => "opencode",
         Provider::Antigravity => "antigravity",
+        Provider::Acp => "acp",
     }
 }
 
@@ -575,6 +576,7 @@ fn parse_provider(name: &str) -> Provider {
         "pi" => Provider::Pi,
         "opencode" => Provider::OpenCode,
         "antigravity" | "agy" => Provider::Antigravity,
+        "acp" => Provider::Acp,
         _ => Provider::OpenRouter,
     }
 }

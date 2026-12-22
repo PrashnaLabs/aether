@@ -353,10 +353,12 @@ pub enum Provider {
     OpenCode,
     #[serde(alias = "agy")]
     Antigravity,
+    /// Any agent that speaks the Agent Client Protocol, started by `acp_command`.
+    Acp,
 }
 
 impl Provider {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::OpenRouter,
         Self::DeepSeek,
         Self::Local,
@@ -365,6 +367,7 @@ impl Provider {
         Self::Pi,
         Self::OpenCode,
         Self::Antigravity,
+        Self::Acp,
     ];
 
     /// Runs in aether's own agent loop against a model API, not through a CLI.
@@ -383,6 +386,7 @@ impl Provider {
             Self::Pi => "pi",
             Self::OpenCode => "opencode",
             Self::Antigravity => "antigravity",
+            Self::Acp => "acp",
         }
     }
 
@@ -396,6 +400,7 @@ impl Provider {
             Self::Pi => "Pi",
             Self::OpenCode => "OpenCode",
             Self::Antigravity => "Antigravity (AGY)",
+            Self::Acp => "ACP agent",
         }
     }
 
@@ -409,6 +414,7 @@ impl Provider {
             Self::OpenCode => Some("OpenCode"),
             Self::Pi => Some("Pi"),
             Self::Antigravity => Some("AGY"),
+            Self::Acp => Some("ACP"),
         }
     }
 }
@@ -453,7 +459,7 @@ impl AccessMode {
             Provider::OpenRouter | Provider::DeepSeek | Provider::Local => &[],
             Provider::Pi => &[Self::ReadOnly, Self::Full],
             Provider::Claude => &[Self::Ask, Self::AutoEdit, Self::Auto, Self::Full],
-            Provider::OpenCode => &[Self::Ask, Self::AutoEdit, Self::Full],
+            Provider::OpenCode | Provider::Acp => &[Self::Ask, Self::AutoEdit, Self::Full],
             Provider::Codex => &[Self::Ask, Self::ReadOnly, Self::AutoEdit, Self::Auto, Self::Full],
             Provider::Antigravity => &[Self::AutoEdit, Self::Auto, Self::Full],
         }
@@ -467,7 +473,11 @@ pub fn effort_levels(provider: Provider) -> &'static [&'static str] {
         Provider::Pi => &["off", "minimal", "low", "medium", "high", "xhigh", "max"],
         Provider::Antigravity => &["low", "medium", "high", "xhigh", "max"],
         Provider::Codex => &["low", "medium", "high", "xhigh", "max"],
-        Provider::OpenRouter | Provider::DeepSeek | Provider::Local | Provider::OpenCode => &[],
+        Provider::OpenRouter
+        | Provider::DeepSeek
+        | Provider::Local
+        | Provider::OpenCode
+        | Provider::Acp => &[],
     }
 }
 
@@ -993,6 +1003,9 @@ pub struct Settings {
     pub opencode_binary: String,
     #[serde(default)]
     pub antigravity_binary: String,
+    /// The whole command that starts the ACP agent, arguments included.
+    #[serde(default)]
+    pub acp_command: String,
     #[serde(default)]
     pub workspace_root: String,
     /// `"<provider key>:<model id>"`, in the order they were starred.
@@ -1305,6 +1318,7 @@ impl Default for Settings {
             pi_binary: String::new(),
             opencode_binary: String::new(),
             antigravity_binary: String::new(),
+            acp_command: String::new(),
             workspace_root: String::new(),
             favorite_models: Vec::new(),
             open_in_app: String::new(),

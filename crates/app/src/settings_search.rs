@@ -413,6 +413,13 @@ static SETTING_CATALOG: &[SettingItem] = &[
         ],
     },
     SettingItem {
+        id: "acp",
+        tab: SettingsTab::Providers,
+        title: "ACP agent",
+        description: "Command, default model and default access mode for an Agent Client Protocol agent.",
+        keywords: &["coding", "agents", "cli", "permissions", "protocol", "custom", "goose"],
+    },
+    SettingItem {
         id: "worktrees",
         tab: SettingsTab::Worktrees,
         title: "Worktrees",

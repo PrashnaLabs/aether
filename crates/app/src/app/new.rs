@@ -174,7 +174,9 @@ impl ChatApp {
             binary_inputs.insert(
                 p,
                 cx.new(|cx| {
-                    let mut s = InputState::new(window, cx).placeholder("Search PATH");
+                    let hint =
+                        if p == aether_core::Provider::Acp { "goose acp" } else { "Search PATH" };
+                    let mut s = InputState::new(window, cx).placeholder(hint);
                     s.set_value(binary, window, cx);
                     s
                 }),

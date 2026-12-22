@@ -1305,7 +1305,7 @@ impl ChatApp {
                                                 })),
                                         ),
                                 ))) })) })
-                    .when(show("claude") || show("codex") || show("pi") || show("opencode") || show("antigravity"), |page| { page.child(CLIS.into_iter().filter(|p| show(p.key()) && (matches.is_some() || *p == self.settings_provider)).fold(
+                    .when(show("claude") || show("codex") || show("pi") || show("opencode") || show("antigravity") || show("acp"), |page| { page.child(CLIS.into_iter().filter(|p| show(p.key()) && (matches.is_some() || *p == self.settings_provider)).fold(
                         coding_agents,
                         |section, p| {
                             let binary = DriverStartOptions::for_provider(settings, p, "").binary;
@@ -1341,13 +1341,17 @@ impl ChatApp {
                             section.child(
                                 SettingsRow::new(p.label())
                                     .icon(aether_ui::provider_icon(p))
-                                    .description(provider_status(self.probes.get(&p), &binary))
+                                    .description(if p == aether_core::Provider::Acp && binary.is_empty() {
+                                        "Runs any agent that speaks the Agent Client Protocol. Enter the command that starts it.".into()
+                                    } else {
+                                        provider_status(self.probes.get(&p), &binary)
+                                    })
                                     .stacked()
                                     .control(
                                         v_flex().gap_4()
                                             .child(h_flex().gap_3()
                                             .child(labeled_input(
-                                                "Binary path",
+                                                if p == aether_core::Provider::Acp { "Command" } else { "Binary path" },
                                                 &self.binary_inputs[&p],
                                                 muted,
                                             ))

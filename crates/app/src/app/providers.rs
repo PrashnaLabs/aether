@@ -803,6 +803,7 @@ pub(super) fn binary_override(settings: &mut Settings, provider: Provider) -> Op
         Provider::Pi => Some(&mut settings.pi_binary),
         Provider::OpenCode => Some(&mut settings.opencode_binary),
         Provider::Antigravity => Some(&mut settings.antigravity_binary),
+        Provider::Acp => Some(&mut settings.acp_command),
         Provider::OpenRouter | Provider::DeepSeek | Provider::Local => None,
     }
 }
@@ -936,7 +937,7 @@ fn default_context_limit(provider: Provider, model: &str) -> u64 {
         Provider::Codex => 258_400,
         Provider::Antigravity if lower.starts_with("gpt-oss") => 131_072,
         Provider::Antigravity => 1_048_576,
-        Provider::OpenCode | Provider::Pi => 200_000,
+        Provider::OpenCode | Provider::Pi | Provider::Acp => 200_000,
         // ponytail: DeepSeek reports no window; its API caps V4 requests near here
         Provider::DeepSeek => 128_000,
         // ponytail: servers don't report it; Ollama and LM Studio default lower, big models go higher

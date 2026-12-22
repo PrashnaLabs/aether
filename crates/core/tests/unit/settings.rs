@@ -77,7 +77,7 @@ fn provider_keys_match_their_saved_names() {
     for p in Provider::ALL {
         assert_eq!(serde_json::to_string(&p).unwrap(), format!("\"{}\"", p.key()));
     }
-    assert_eq!(Provider::ALL.len(), 8);
+    assert_eq!(Provider::ALL.len(), 9);
     assert_eq!(Provider::ALL[0], Provider::OpenRouter);
     assert_eq!(Provider::DeepSeek.key(), "deepseek");
     assert_eq!(Provider::Claude.label(), "Claude Code");
