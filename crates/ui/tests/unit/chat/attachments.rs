@@ -5,6 +5,7 @@ fn sizes_read_like_finder() {
     assert_eq!(format_size(512), "512 B");
     assert_eq!(format_size(1_250), "1.2 KB");
     assert_eq!(format_size(3_500_000), "3.3 MB");
+    assert_eq!(format_size(5 << 30), "5.0 GB");
 }
 
 #[test]

@@ -361,6 +361,54 @@ pub fn remove_worktree_with_branch(
     Ok(())
 }
 
+/// The size in bytes of aether's worktree at `path` when removing it loses nothing but
+/// ignored files: on a branch, no uncommitted changes, unused since `before` (Unix ms).
+/// Blocking, and slow for a big folder.
+pub fn spare(roots: &[PathBuf], path: &Path, before: i64) -> Option<u64> {
+    is_spare(roots, path, before).then(|| folder_size(path))
+}
+
+fn is_spare(roots: &[PathBuf], path: &Path, before: i64) -> bool {
+    // a detached one can hold commits no branch has, so it's never spare
+    check_remove(roots, path)
+        .is_ok_and(|c| !c.missing && c.changes.is_empty() && c.branch.is_some())
+        && last_used(path).is_some_and(|at| at <= before)
+}
+
+/// Removes a worktree that is still [`spare`]; its branch stays. Whether it went. Blocking.
+pub fn remove_spare(roots: &[PathBuf], path: &Path, project: &Path, before: i64) -> bool {
+    is_spare(roots, path, before) && remove(roots, path, project, false).is_ok()
+}
+
+/// When something was last committed or checked out in the worktree at `path`, or its top
+/// folder last changed, in Unix ms.
+fn last_used(path: &Path) -> Option<i64> {
+    let out = run(path, &["rev-parse", "--path-format=absolute", "--git-dir"], QUICK).ok()?;
+    let git_dir = PathBuf::from(out.ok.then(|| out.stdout.trim().to_string())?);
+    [path.to_path_buf(), git_dir.join("HEAD"), git_dir.join("logs/HEAD")]
+        .iter()
+        .filter_map(|p| std::fs::metadata(p).ok()?.modified().ok())
+        .filter_map(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|at| at.as_millis() as i64)
+        .max()
+}
+
+/// Bytes of the files under `dir`; links aren't followed.
+fn folder_size(dir: &Path) -> u64 {
+    let mut total = 0;
+    let mut dirs = vec![dir.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            match entry.metadata() {
+                Ok(meta) if meta.is_dir() => dirs.push(entry.path()),
+                Ok(meta) => total += meta.len(),
+                Err(_) => {}
+            }
+        }
+    }
+    total
+}
+
 /// Git's record of the worktree at `path`, asking the repo at `project`.
 fn listed_entry(project: &Path, path: &Path) -> Result<Option<Entry>, String> {
     let out = run(project, &["worktree", "list", "--porcelain"], QUICK)?;

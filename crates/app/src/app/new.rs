@@ -655,6 +655,8 @@ impl ChatApp {
             worktrees: None,
             // tests: no real ~/.aether worktree scan; its tokio wakeup aborts gpui tests
             listing_worktrees: cfg!(test),
+            cleaning: false,
+            cleanup_at: 0,
             external: Vec::new(),
             scan_run: 0,
             scanning: false,
@@ -872,6 +874,7 @@ impl ChatApp {
                 cx.background_executor().timer(Duration::from_secs(30)).await;
                 let tick = this.update_in(cx, |this, window, cx| {
                     this.run_timers(window, cx);
+                    this.run_cleanup_if_due(window, cx);
                     if window.is_window_active() {
                         this.refresh_branches(None, cx);
                         this.refresh_project_page(cx);

@@ -9,6 +9,7 @@ use super::sidebar::folder_label;
 use super::{Chat, ChatApp, Page, WorktreeJob, chat_cwd, project_dir};
 
 mod branch;
+pub(crate) mod cleanup;
 mod note;
 mod remove;
 mod send;
@@ -214,15 +215,7 @@ impl ChatApp {
             return;
         }
         self.listing_worktrees = true;
-        let root = &self.settings.workspace_root;
-        let mut repos: Vec<PathBuf> = self
-            .chats
-            .iter()
-            .filter(|c| !c.provider.is_api())
-            .map(|c| project_dir(c, root))
-            .collect();
-        repos.sort();
-        repos.dedup();
+        let repos = self.worktree_repos();
         let task = self.agent.list_worktrees(repos.clone());
         cx.spawn(async move |this, cx| {
             let found = task.await;

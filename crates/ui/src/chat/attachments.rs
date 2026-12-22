@@ -25,7 +25,8 @@ pub fn format_size(bytes: u64) -> String {
     match bytes as f64 {
         b if b < KB => format!("{bytes} B"),
         b if b < KB * KB => format!("{:.1} KB", b / KB),
-        b => format!("{:.1} MB", b / (KB * KB)),
+        b if b < KB * KB * KB => format!("{:.1} MB", b / (KB * KB)),
+        b => format!("{:.1} GB", b / (KB * KB * KB)),
     }
 }
 

@@ -77,7 +77,8 @@ worktrees, steering a running agent, and reviewing its changes.
   own model, and heads hire cheap workers under rules you set. Off by default;
   see [docs/organization.md](docs/organization.md).
 - **Git and worktrees.** Review changes, switch branches, and give each chat
-  its own worktree.
+  its own worktree. [Unused worktrees](docs/worktree-cleanup.md) can be removed
+  by hand or on a schedule.
 - **Review agent work.** Undo a turn's file changes, run checks after each
   turn, comment on diff lines, get a second opinion from another agent, and
   race one task across several agents. The agent can write the commit message

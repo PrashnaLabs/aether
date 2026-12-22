@@ -505,6 +505,32 @@ impl Agent {
         async move { task.await.map_err(|e| RemoveError::Failed(e.to_string()))? }
     }
 
+    /// The size of aether's worktree at `path` if it can go without losing work and hasn't
+    /// been used after `before` (Unix ms).
+    pub fn spare_worktree(
+        &self,
+        path: PathBuf,
+        before: i64,
+    ) -> impl Future<Output = Option<u64>> + use<> {
+        let task =
+            self.rt.spawn_blocking(move || worktree::spare(&worktree::roots(), &path, before));
+        async move { task.await.ok().flatten() }
+    }
+
+    /// Removes a worktree that can still go, as [`Agent::spare_worktree`] has it, and keeps
+    /// its branch. Whether it went.
+    pub fn clean_worktree(
+        &self,
+        path: PathBuf,
+        project: PathBuf,
+        before: i64,
+    ) -> impl Future<Output = bool> + use<> {
+        let task = self.rt.spawn_blocking(move || {
+            worktree::remove_spare(&worktree::roots(), &path, &project, before)
+        });
+        async move { task.await.unwrap_or(false) }
+    }
+
     /// Every worktree of the repo `folder` is in, the main one first.
     pub fn repo_worktrees(
         &self,

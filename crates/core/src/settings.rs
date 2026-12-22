@@ -1052,6 +1052,9 @@ pub struct Settings {
     pub project_open_in: BTreeMap<String, String>,
     #[serde(default)]
     pub project_scripts: BTreeMap<String, Vec<ProjectScript>>,
+    /// Days a worktree goes unused before Aether removes it; 0 never does.
+    #[serde(default, deserialize_with = "or_default")]
+    pub worktree_cleanup_days: u32,
     /// Scheduled prompts, in the order they were added.
     #[serde(default, deserialize_with = "or_default")]
     pub timers: Vec<PromptTimer>,
@@ -1361,6 +1364,7 @@ impl Default for Settings {
             pinned_projects: Vec::new(),
             project_open_in: BTreeMap::new(),
             project_scripts: BTreeMap::new(),
+            worktree_cleanup_days: 0,
             timers: Vec::new(),
             terminal_height: 260.,
             terminal_option_as_meta: false,

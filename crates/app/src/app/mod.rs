@@ -73,6 +73,7 @@ pub(crate) use format::{
 pub(crate) use providers::{picker_value, stored_model};
 use sidebar::folder_label;
 use worktree::SetupJob;
+pub(crate) use worktree::cleanup::CLEANUP_DAYS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -628,6 +629,10 @@ pub(crate) struct ChatApp {
     /// The Settings cleanup list; `None` until first loaded.
     pub(crate) worktrees: Option<Vec<Listed>>,
     pub(crate) listing_worktrees: bool,
+    /// Unused worktrees are being looked for or removed.
+    pub(crate) cleaning: bool,
+    /// Unix ms from which the automatic worktree cleanup may run next.
+    cleanup_at: i64,
     pub(crate) external: Vec<ExternalAgent>,
     scan_run: u64,
     pub(crate) scanning: bool,

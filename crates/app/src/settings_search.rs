@@ -430,8 +430,8 @@ static SETTING_CATALOG: &[SettingItem] = &[
         id: "worktrees",
         tab: SettingsTab::Worktrees,
         title: "Worktrees",
-        description: "Linked worktrees, branches and folders. Open, remove or prune checkouts.",
-        keywords: &["git", "isolated", "checkout", "reveal"],
+        description: "Linked worktrees, branches and folders. Open, remove or prune checkouts, or clean up unused ones.",
+        keywords: &["git", "isolated", "checkout", "reveal", "cleanup", "disk", "space"],
     },
     SettingItem {
         id: "attachments",
