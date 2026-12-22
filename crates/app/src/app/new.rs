@@ -227,6 +227,13 @@ impl ChatApp {
                     }
                 },
             ),
+            cx.subscribe_in(
+                &browser,
+                window,
+                |this, _, event: &crate::browser::ElementPicked, window, cx| {
+                    this.add_to_composer(&event.0, window, cx)
+                },
+            ),
             // a page swap unmounts the focused field; keep keys and menu items on the app
             cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx)),
             cx.subscribe(&default_model, |this, _, ev: &AgentSelectorEvent, cx| match ev {

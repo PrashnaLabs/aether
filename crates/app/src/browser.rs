@@ -21,7 +21,7 @@ use aether_core::home_dir;
 use aether_ui::{ChoiceMenu, ChoiceMenuEvent, ChoiceMenuState, ChoiceOption, field};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
-    ActiveTheme, Disableable, Icon, IconName, Sizable,
+    ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable,
     button::ButtonVariants,
     h_flex,
     input::{InputEvent, InputState},
@@ -135,14 +135,125 @@ enum Native {
     NewWindow(String),
     CycleTab(bool),
     LocationChanged,
+    Picked(Picked),
+    PickCanceled,
 }
 
 pub(crate) struct CycleBrowserTab(pub bool);
+
+/// The user picked an element; its description, for the message to the agent.
+pub(crate) struct ElementPicked(pub String);
 
 #[derive(Debug, PartialEq, Eq)]
 enum IpcMessage {
     CycleTab(bool),
     LocationChanged,
+    Picked(Picked),
+    PickCanceled,
+}
+
+/// An element the user clicked while picking, as the page describes it.
+#[derive(Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(default)]
+struct Picked {
+    selector: String,
+    text: String,
+    html: String,
+    styles: String,
+}
+
+/// Longest pick message read; the script sends far less.
+const PICK_CAP: usize = 32 * 1024;
+
+/// Outlines the element under the pointer and reports the one clicked, without
+/// the page seeing the click. Esc cancels. Running it again changes nothing.
+const PICK_JS: &str = r#"(() => {
+    if (window.__aetherPick) return;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;display:none;' +
+        'box-sizing:border-box;border:2px solid #4c8dff;background:rgba(76,141,255,.15)';
+    document.documentElement.appendChild(box);
+    const target = e => {
+        const el = e.composedPath()[0];
+        return el instanceof Element ? el : document.elementFromPoint(e.clientX, e.clientY);
+    };
+    const over = e => {
+        const el = target(e);
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        Object.assign(box.style, { display: 'block', left: r.left + 'px', top: r.top + 'px',
+            width: r.width + 'px', height: r.height + 'px' });
+    };
+    const path = el => {
+        const parts = [];
+        for (let n = el; n && parts.length < 6; n = n.parentElement) {
+            if (n.id) { parts.unshift('#' + CSS.escape(n.id)); break; }
+            const same = [...(n.parentElement?.children ?? [])].filter(c => c.localName === n.localName);
+            const nth = same.length > 1 ? `:nth-of-type(${same.indexOf(n) + 1})` : '';
+            parts.unshift(CSS.escape(n.localName) + nth);
+        }
+        return parts.join(' > ');
+    };
+    const styles = el => {
+        const s = getComputedStyle(el);
+        return ['display', 'position', 'width', 'height', 'margin', 'padding', 'color',
+            'background-color', 'font-family', 'font-size', 'font-weight', 'border', 'border-radius']
+            .map(k => `${k}: ${s.getPropertyValue(k)}`).join('\n');
+    };
+    const swallow = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const click = e => {
+        if (!e.isTrusted) return;
+        swallow(e);
+        const el = target(e);
+        stop();
+        if (!el) return window.ipc.postMessage('aether:pick-canceled');
+        window.ipc.postMessage('aether:picked:' + JSON.stringify({
+            selector: path(el).slice(0, 400),
+            text: (el.innerText ?? el.textContent ?? '').trim().slice(0, 300),
+            html: el.outerHTML.slice(0, 3000),
+            styles: styles(el).slice(0, 1200),
+        }));
+    };
+    const key = e => {
+        if (!e.isTrusted || e.key !== 'Escape') return;
+        swallow(e);
+        stop();
+        window.ipc.postMessage('aether:pick-canceled');
+    };
+    const quiet = ['pointerdown', 'mousedown', 'pointerup', 'mouseup'];
+    const stop = () => {
+        removeEventListener('mousemove', over, true);
+        removeEventListener('click', click, true);
+        removeEventListener('keydown', key, true);
+        quiet.forEach(name => removeEventListener(name, swallow, true));
+        box.remove();
+        delete window.__aetherPick;
+    };
+    addEventListener('mousemove', over, true);
+    addEventListener('click', click, true);
+    addEventListener('keydown', key, true);
+    quiet.forEach(name => addEventListener(name, swallow, true));
+    window.__aetherPick = stop;
+})()"#;
+
+const PICK_STOP_JS: &str = "window.__aetherPick && window.__aetherPick()";
+
+/// The picked element as text for the message to the agent. The page wrote all
+/// of `p`, so it's clipped and fenced as data.
+fn picked_text(url: &str, p: &Picked) -> String {
+    let clip = |s: &str, cap: usize| s.chars().take(cap).collect::<String>();
+    let line = |s: &str, cap| clip(&s.split_whitespace().collect::<Vec<_>>().join(" "), cap);
+    let data = format!(
+        "selector: {}\ntext: {}\n\n{}\n\n{}",
+        line(&p.selector, 400),
+        line(&p.text, 300),
+        clip(p.html.trim(), 3000),
+        clip(p.styles.trim(), 1200)
+    );
+    // longer than any run of backticks inside, so the page can't close it
+    let run = data.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(run.max(2) + 1);
+    format!("The element I picked on {}:\n\n{fence}\n{data}\n{fence}\n\n", line(url, 500))
 }
 
 fn parse_ipc_message(message: &str) -> Option<IpcMessage> {
@@ -150,7 +261,11 @@ fn parse_ipc_message(message: &str) -> Option<IpcMessage> {
         "aether:previous-tab" => Some(IpcMessage::CycleTab(true)),
         "aether:next-tab" => Some(IpcMessage::CycleTab(false)),
         "aether:location-changed" => Some(IpcMessage::LocationChanged),
-        _ => None,
+        "aether:pick-canceled" => Some(IpcMessage::PickCanceled),
+        _ => {
+            let json = message.strip_prefix("aether:picked:").filter(|j| j.len() <= PICK_CAP)?;
+            serde_json::from_str(json).ok().map(IpcMessage::Picked)
+        }
     }
 }
 
@@ -286,6 +401,8 @@ mod host {
                     Some(super::IpcMessage::LocationChanged) => {
                         on_ipc(Native::LocationChanged);
                     }
+                    Some(super::IpcMessage::Picked(picked)) => on_ipc(Native::Picked(picked)),
+                    Some(super::IpcMessage::PickCanceled) => on_ipc(Native::PickCanceled),
                     None => {}
                 })
                 .with_on_page_load_handler(move |event, url| {
@@ -534,6 +651,9 @@ pub(crate) struct Browser {
     /// Set when the user clicks Stop so a queued/in-flight `Started` for the
     /// cancelled load cannot re-enable the spinner.
     stopped: bool,
+    /// The user is picking an element. A page can post a pick by itself, so
+    /// one is only taken while this is set.
+    picking: bool,
     /// Force-sync the address bar on the next render even if focused (e.g.
     /// when a chat/notes link opens the browser tab right after focusing it).
     sync_address: bool,
@@ -561,6 +681,7 @@ pub(crate) struct Browser {
 }
 
 impl gpui_kit::EventEmitter<CycleBrowserTab> for Browser {}
+impl gpui_kit::EventEmitter<ElementPicked> for Browser {}
 
 impl Browser {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -634,6 +755,7 @@ impl Browser {
             loading: false,
             superseded: Vec::new(),
             stopped: false,
+            picking: false,
             sync_address: false,
             error: None,
             shown: false,
@@ -832,6 +954,8 @@ impl Browser {
         for event in events {
             match event {
                 Native::Started(url) => {
+                    // the script goes with the page it ran in
+                    self.picking = false;
                     // While a load opened by `open_url` has not yet committed,
                     // ignore Started events for the superseded page(s).
                     if self.superseded.iter().any(|s| same_url(s, &url)) {
@@ -905,6 +1029,15 @@ impl Browser {
                         cx.emit(CycleBrowserTab(previous));
                     }
                 }
+                Native::Picked(picked) => {
+                    if std::mem::take(&mut self.picking) && self.native_visible(cx) {
+                        if let Some(host) = &self.host {
+                            host.focus_parent();
+                        }
+                        cx.emit(ElementPicked(picked_text(&self.url, &picked)));
+                    }
+                }
+                Native::PickCanceled => self.picking = false,
             }
         }
         cx.notify();
@@ -941,12 +1074,25 @@ impl Browser {
         self.focus_page = false;
         self.superseded.clear();
         self.stopped = false;
+        self.picking = false;
         self.sync_address = true;
         self.url.clear();
         self.title.clear();
         self.loading = false;
         self.error = None;
         self.open_error = None;
+        cx.notify();
+    }
+
+    /// Starts or stops picking an element for the agent.
+    fn toggle_pick(&mut self, cx: &mut Context<Self>) {
+        let Some(host) = self.host.clone() else { return };
+        self.picking = !self.picking;
+        host.eval(if self.picking { PICK_JS } else { PICK_STOP_JS });
+        if self.picking {
+            // so Esc reaches the page
+            host.focus();
+        }
         cx.notify();
     }
 
@@ -1135,6 +1281,25 @@ impl Render for Browser {
                     .min_w_0()
                     .child(field(&self.address).small().aria_label("Search or enter address")),
             )
+            // the news reader, which sets `home`, has no chat to send an element to
+            .when(self.home.is_none(), |toolbar| {
+                let off = (self.host.is_none() || self.url.is_empty()).then_some("No page loaded");
+                let label =
+                    if self.picking { "Cancel picking" } else { "Pick an element for the agent" };
+                toolbar.child(
+                    aether_ui::button("browser-pick")
+                        .ghost()
+                        .small()
+                        .icon(Lucide::SquareDashedMousePointer)
+                        .selected(self.picking)
+                        .accessibility_label(
+                            off.map_or(label.to_string(), |r| disabled_label(label, r)),
+                        )
+                        .tooltip(off.unwrap_or(label))
+                        .disabled(off.is_some())
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_pick(cx))),
+                )
+            })
             .when(!self.url.is_empty(), |toolbar| {
                 toolbar.child(
                     gpui_kit::component::clipboard::Clipboard::new("browser-copy")

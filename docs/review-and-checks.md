@@ -92,6 +92,14 @@ message, from the staged changes if there are any, else from all of them. It
 only fills an empty box. Drafting runs the agent read-only, outside the chat,
 and uses its normal quota.
 
+## Pick an element in the browser
+
+The pointer button in the browser panel's toolbar picks an element for the
+agent. Hover to outline one and click it: its page address, selector, text,
+HTML and main styles go into your message, and the page never sees the click.
+Esc, or the button again, cancels. Read what was added before sending; the page
+wrote it.
+
 ## Spend and export
 
 A board card shows what its linked chats spent. **Save chat as Markdown...**
