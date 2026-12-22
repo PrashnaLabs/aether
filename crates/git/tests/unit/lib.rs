@@ -849,3 +849,24 @@ fn url_helpers_handle_edge_forms() {
     assert_eq!(owner_repo("https://user:token@github.com/o/r.git").as_deref(), Some("o/r"));
     assert_eq!(owner_repo("C:/a/b"), None);
 }
+
+#[test]
+fn contexts_carry_what_a_commit_or_pull_request_would_hold() {
+    let base = std::env::temp_dir().join(format!("aether-context-{}", std::process::id()));
+    let repo = switch_repo(&base);
+    std::fs::write(repo.join("a.txt"), "staged\n").unwrap();
+    assert!(sh(&repo, &["add", "a.txt"]));
+    std::fs::write(repo.join("a.txt"), "loose\n").unwrap();
+    let staged = commit_context(&repo, true).unwrap();
+    assert!(staged.contains("Recent commits:\nmain\n"), "{staged}");
+    assert!(staged.contains("+staged") && !staged.contains("+loose"), "{staged}");
+    assert!(commit_context(&repo, false).unwrap().contains("+loose"));
+
+    assert!(branch_context(&repo).unwrap_err().contains("default branch"));
+    assert!(sh(&repo, &["update-ref", "refs/remotes/origin/main", "main"]));
+    assert!(branch_context(&repo).unwrap_err().contains("no commits"));
+    assert!(sh(&repo, &["checkout", "-qf", "feature/x"]));
+    let branch = branch_context(&repo).unwrap();
+    assert!(branch.contains("* feature") && branch.contains("+feature"), "{branch}");
+    std::fs::remove_dir_all(base).unwrap();
+}

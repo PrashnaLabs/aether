@@ -28,6 +28,8 @@ mod side;
 pub(in crate::app) use send::missing_key;
 pub(crate) use side::{BtwThread, btw_question, btw_rest};
 mod turn;
+mod write;
+pub(crate) use write::{commit_prompt, pr_prompt, split_pr, unfenced};
 
 fn default_access(provider: Provider) -> AccessMode {
     AccessMode::for_provider(provider).first().copied().unwrap_or_default()

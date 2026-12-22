@@ -61,3 +61,25 @@ fn the_fix_request_keeps_the_logs_end() {
     assert!(prompt.contains("\nl121\n") && prompt.contains("\nl200\n```"));
     assert!(!prompt.contains("\nl120\n"));
 }
+
+#[test]
+fn open_review_comments_become_a_quoted_request() {
+    let url = "https://github.com/o/r/pull/12";
+    let args = comments_args(url).unwrap();
+    assert!(args.contains(&"--raw-field=owner=o".to_string()));
+    assert!(args.contains(&"--field=number=12".to_string()));
+    assert!(comments_args("https://github.com/o/r").is_none());
+
+    let json = r#"{"data": {"repository": {"pullRequest": {
+        "reviews": {"nodes": [{"author": {"login": "ada"}, "body": "Nearly there"}, {"author": null, "body": ""}]},
+        "comments": {"nodes": []},
+        "reviewThreads": {"nodes": [
+            {"isResolved": true, "path": "a.rs", "line": 1, "comments": {"nodes": [{"author": {"login": "ada"}, "body": "done"}]}},
+            {"isResolved": false, "path": "b.rs", "line": 7, "comments": {"nodes": [{"author": {"login": "bob"}, "body": "Leaks\nhere"}]}}
+        ]}}}}}"#;
+    let prompt = comments_prompt(url, json).unwrap().unwrap();
+    assert!(prompt.contains("> b.rs:7\n> bob: Leaks\n> here\n> \n> ada: Nearly there"), "{prompt}");
+    assert!(!prompt.contains("a.rs"));
+    let empty = r#"{"data": {"repository": {"pullRequest": {}}}}"#;
+    assert_eq!(comments_prompt(url, empty), Ok(None));
+}

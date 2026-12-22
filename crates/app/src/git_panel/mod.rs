@@ -185,6 +185,8 @@ pub(crate) struct GitPanel {
     /// Unsent commit messages of other folders, and the folder `message` is for.
     drafts: HashMap<PathBuf, String>,
     draft_for: Option<PathBuf>,
+    /// An agent is writing a commit message.
+    drafting: bool,
     collapsed: HashSet<Section>,
     /// Closed tree view folders, by section and path.
     collapsed_dirs: HashSet<(Section, String)>,
@@ -238,6 +240,7 @@ impl GitPanel {
             message,
             drafts: HashMap::new(),
             draft_for: None,
+            drafting: false,
             collapsed: HashSet::from([Section::History]),
             collapsed_dirs: HashSet::new(),
             history: HashMap::new(),

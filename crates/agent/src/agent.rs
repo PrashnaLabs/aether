@@ -405,6 +405,25 @@ impl Agent {
         async move { task.await.map_err(|e| e.to_string())? }
     }
 
+    /// What a message for the next commit should describe.
+    pub fn git_commit_context(
+        &self,
+        top: PathBuf,
+        staged: bool,
+    ) -> impl Future<Output = std::result::Result<String, String>> + 'static {
+        let task = self.rt.spawn_blocking(move || git::commit_context(&top, staged));
+        async move { task.await.map_err(|e| e.to_string())? }
+    }
+
+    /// What a pull request for the checked-out branch should describe.
+    pub fn git_branch_context(
+        &self,
+        top: PathBuf,
+    ) -> impl Future<Output = std::result::Result<String, String>> + 'static {
+        let task = self.rt.spawn_blocking(move || git::branch_context(&top));
+        async move { task.await.map_err(|e| e.to_string())? }
+    }
+
     pub fn git_remotes(
         &self,
         top: PathBuf,

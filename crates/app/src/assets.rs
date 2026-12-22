@@ -116,7 +116,9 @@ gpui_kit::assets::icon_assets!(
         SquareCheck,
         ClockAlert,
         Hash,
-        Forward
+        Forward,
+        Sparkles,
+        SquareDashedMousePointer
     ]
 );
 

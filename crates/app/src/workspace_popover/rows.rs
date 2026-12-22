@@ -151,6 +151,7 @@ impl ChatApp {
             PopView::Branch => self.pop_branch(at, cx),
             PopView::Publish => self.pop_publish(cx),
             PopView::Remote => self.pop_remote(cx),
+            PopView::PullRequest => self.pop_pull_request(cx),
             PopView::Script(_) => self.pop_script_form(cx),
             PopView::Main => return self.pop_main(at, cx),
         };

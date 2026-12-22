@@ -64,7 +64,7 @@ mod watch;
 pub(crate) use watch::{WATCH_STRIP, watch_item};
 mod worktree;
 
-pub(crate) use chat::Bulk;
+pub(crate) use chat::{Bulk, commit_prompt, pr_prompt, split_pr, unfenced};
 pub(crate) use format::{
     chat_markdown, display_path, format_full, format_time, now_ms, spend_text,
 };

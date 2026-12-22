@@ -4,6 +4,7 @@ use super::*;
 fn back_goes_to_main_then_closes() {
     assert_eq!(back_of(&PopView::Branch), Some(PopView::Main));
     assert_eq!(back_of(&PopView::Script(Some(2))), Some(PopView::Main));
+    assert_eq!(back_of(&PopView::PullRequest), Some(PopView::Remote));
     assert_eq!(back_of(&PopView::Main), None);
 }
 
@@ -450,4 +451,10 @@ fn runs_of_a_script_in_every_folder() {
     found.sort();
     assert_eq!(found, vec![(a.to_path_buf(), 1), (b.to_path_buf(), 2)]);
     assert!(runs.runs_of("build").is_empty());
+}
+
+#[test]
+fn pull_request_args_leave_gh_nothing_to_ask() {
+    assert_eq!(pr_args("-x", "", false), ["pr", "create", "--title=-x", "--body="]);
+    assert_eq!(pr_args("t", "b", true).last().map(String::as_str), Some("--draft"));
 }

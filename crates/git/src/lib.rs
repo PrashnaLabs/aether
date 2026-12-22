@@ -697,6 +697,56 @@ pub fn status(cwd: &Path) -> Result<Status, StatusError> {
     Ok(status)
 }
 
+/// Plain `git diff` output whatever the user's git config says.
+fn plain_diff(top: &Path, range: &[&str]) -> Result<Output, String> {
+    let args = ["--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "--no-textconv"];
+    run_args(top, &[&args[..], range].concat(), QUICK)
+}
+
+/// What a commit would take: recent subjects for their style, the changed
+/// paths, then the staged diff when something is `staged`, else every tracked
+/// change. Blocking.
+pub fn commit_context(top: &Path, staged: bool) -> Result<String, String> {
+    let names = run_args(top, &["--no-optional-locks", "status", "--short"], QUICK)?;
+    if !names.ok {
+        return Err(git_error(&names));
+    }
+    let mut out = plain_diff(top, &[if staged { "--cached" } else { "HEAD" }])?;
+    if !staged && !out.ok {
+        // no HEAD before the first commit
+        out = plain_diff(top, &[])?;
+    }
+    if !out.ok {
+        return Err(git_error(&out));
+    }
+    // empty before the first commit
+    let recent = run_args(top, &["log", "-8", "--format=%s"], QUICK)?.stdout;
+    Ok(format!("Recent commits:\n{recent}\nChanged paths:\n{}\n{}", names.stdout, out.stdout))
+}
+
+/// The commits and diff of the checked-out branch since it left origin's
+/// default branch. Blocking.
+pub fn branch_context(top: &Path) -> Result<String, String> {
+    let base = ["origin/HEAD", "origin/main", "origin/master"]
+        .into_iter()
+        .find(|base| {
+            run_args(top, &["rev-parse", "--verify", "--quiet", base], QUICK).is_ok_and(|o| o.ok)
+        })
+        .ok_or("Couldn't find origin's default branch to compare with")?;
+    let log = run_args(top, &["log", "--format=* %s%n%b", &format!("{base}..HEAD")], QUICK)?;
+    if !log.ok {
+        return Err(git_error(&log));
+    }
+    let diff = plain_diff(top, &[&format!("{base}...HEAD")])?;
+    if !diff.ok {
+        return Err(git_error(&diff));
+    }
+    if log.stdout.trim().is_empty() {
+        return Err("This branch has no commits of its own yet".into());
+    }
+    Ok(format!("Commits:\n{}\n{}", log.stdout, diff.stdout))
+}
+
 /// One file's unified diff: staged, in the work tree, or a whole untracked
 /// file. `top` is the work tree's top folder. Blocking.
 pub fn diff(top: &Path, change: &Change) -> Result<String, String> {

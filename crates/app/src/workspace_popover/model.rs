@@ -16,10 +16,15 @@ pub(crate) enum PopView {
     Branch,
     Publish,
     Remote,
+    PullRequest,
 }
 
 pub(crate) fn back_of(view: &PopView) -> Option<PopView> {
-    (*view != PopView::Main).then_some(PopView::Main)
+    match view {
+        PopView::Main => None,
+        PopView::PullRequest => Some(PopView::Remote),
+        _ => Some(PopView::Main),
+    }
 }
 
 pub(crate) fn view_title(view: &PopView) -> Option<&'static str> {
@@ -33,6 +38,7 @@ pub(crate) fn view_title(view: &PopView) -> Option<&'static str> {
         PopView::Branch => Some("Branch"),
         PopView::Publish => Some("Publish repository"),
         PopView::Remote => Some("Remote"),
+        PopView::PullRequest => Some("Create pull request"),
     }
 }
 
@@ -288,6 +294,7 @@ pub(crate) fn gh_state(found: bool, auth_ok: bool) -> GhState {
 pub(crate) const NO_COMMIT: &str = "Make a first commit to publish";
 pub(crate) const NO_BRANCH: &str = "Check out a branch to publish";
 pub(crate) const NO_GH: &str = "Install GitHub CLI and run gh auth login";
+pub(crate) const NEEDS_GH: &str = "Needs GitHub CLI, signed in";
 pub(crate) const BAD_NAME: &str = "Use letters, digits, . _ -";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -341,6 +348,16 @@ pub(crate) fn publish_args(name: &str, private: bool, top: &Path) -> Vec<String>
     ["repo", "create", name, visibility, "--source", &top, "--remote", "origin", "--push"]
         .map(String::from)
         .to_vec()
+}
+
+/// `gh pr create` with the text given, so nothing is left for it to ask.
+pub(crate) fn pr_args(title: &str, body: &str, draft: bool) -> Vec<String> {
+    let mut args =
+        vec!["pr".into(), "create".into(), format!("--title={title}"), format!("--body={body}")];
+    if draft {
+        args.push("--draft".into());
+    }
+    args
 }
 
 pub(crate) fn repo_name_ok(name: &str) -> bool {
