@@ -6,6 +6,7 @@
 - provider-local.svg: original hand-drawn chip glyph for local models, no source. Original work, free to use.
 - provider-pi.svg: original hand-drawn pi glyph, no source. No SVG logos shipped in the Pi npm package. Original work, free to use.
 - provider-acp.svg: original hand-drawn plug glyph for ACP agents, no source. Original work, free to use.
+- provider-localagent.svg: original hand-drawn screen with a prompt for the local agent, no source. Original work, free to use.
 No scripts, event attributes, foreignObject, or hrefs in any file.
 - ../icon-packs/iconoir: Iconoir 7.12.1 (`icons/regular`), MIT. Vendored by scripts/vendor-icon-packs.py, renamed to Lucide names via scripts/icon-packs.json.
 - ../icon-packs/remix: Remix Icon 4.9.1 (`-line` icons), Remix Icon License v1.0 (not Apache-2.0 despite the npm metadata). Same script and renaming.

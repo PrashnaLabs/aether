@@ -18,7 +18,7 @@ CLI at launch:
 | Antigravity | One-time global registration via `agy mcp add aether <aether exe> mcp` (see below); token reaches the server through `agy`'s process env |
 | ACP agent | The `mcpServers` list of the session Aether opens |
 
-OpenRouter chats cannot be leads; child chats cannot be leads. A lead can
+OpenRouter and local agent chats cannot be leads; child chats cannot be leads. A lead can
 run at most `max_children` children at once (default 8, configurable in
 settings.json, clamped 1–50).
 

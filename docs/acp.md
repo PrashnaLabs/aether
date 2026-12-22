@@ -9,7 +9,8 @@ Aether can run any agent that speaks version 1 of the
    docs name the command. Quote a path that has spaces.
 3. Pick **ACP agent** in a chat's model selector.
 
-One command is set at a time. Changing it starts new sessions with the new
+To set up more than one agent, add the others as [accounts](accounts.md), each
+with its own command. One is in use at a time. Changing it starts new sessions with the new
 agent; a chat's earlier messages go to it in the first prompt.
 
 ## Access

@@ -20,7 +20,7 @@ use aether_core::{
 use super::lines::{MAX_LINE, capped_lines, oversized};
 use super::record::{self, Recorder};
 use super::spawn::{StderrTail, command as spawn_command, visible_stderr};
-use super::tool::{Throttle, clip, finish, halted, now_ms, result_text, start};
+use super::tool::{Throttle, clip, finish, halted, now_ms, resolve_in, result_text, start};
 use super::{Driver, DriverStartOptions, LeadTools};
 
 /// Long, as the command may be an `npx` that downloads the agent first.
@@ -755,16 +755,10 @@ fn command_of(input: &Value) -> Option<String> {
 
 /// Whether a request only edits files inside `cwd`, shown as diffs, and none
 /// in `.git`, where an edit can run code later.
-// ponytail: compares paths as written, so a symlink inside the folder can lead out of it
 fn edits_inside(cwd: &Path, raw: &Value) -> bool {
-    let inside = |path: &str| {
-        let path = Path::new(path);
-        path.starts_with(cwd)
-            && !path.components().any(|c| {
-                matches!(c, Component::ParentDir)
-                    || c.as_os_str().to_string_lossy().eq_ignore_ascii_case(".git")
-            })
-    };
+    // the agent opens the path itself, and `..` after a link leads elsewhere for it
+    let climbs = |path: &str| Path::new(path).components().any(|c| c == Component::ParentDir);
+    let inside = |path: &str| !climbs(path) && resolve_in(cwd, path).1;
     let changed = diffs(raw);
     raw["kind"] == "edit"
         && !changed.is_empty()

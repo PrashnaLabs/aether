@@ -44,7 +44,8 @@ pub(super) fn provider_roots(provider: UsageProvider) -> Vec<PathBuf> {
         UsageProvider::OpenRouter
         | UsageProvider::DeepSeek
         | UsageProvider::Local
-        | UsageProvider::Acp => Vec::new(),
+        | UsageProvider::Acp
+        | UsageProvider::LocalAgent => Vec::new(),
     }
 }
 
@@ -302,6 +303,7 @@ pub(super) fn read_transcript_records(
         UsageProvider::OpenRouter
         | UsageProvider::DeepSeek
         | UsageProvider::Local
-        | UsageProvider::Acp => Some(Vec::new()),
+        | UsageProvider::Acp
+        | UsageProvider::LocalAgent => Some(Vec::new()),
     }
 }

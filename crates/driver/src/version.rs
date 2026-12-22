@@ -68,7 +68,11 @@ fn name(provider: Provider) -> Option<&'static str> {
         Provider::OpenCode => "OpenCode",
         Provider::Pi => "Pi",
         Provider::Antigravity => "agy",
-        Provider::OpenRouter | Provider::DeepSeek | Provider::Local | Provider::Acp => return None,
+        Provider::OpenRouter
+        | Provider::DeepSeek
+        | Provider::Local
+        | Provider::Acp
+        | Provider::LocalAgent => return None,
     })
 }
 
@@ -124,7 +128,11 @@ pub fn support(provider: Provider, v: Version) -> Support {
             ),
             ((1, 4, 2), tested("1.4.2")),
         ],
-        Provider::OpenRouter | Provider::DeepSeek | Provider::Local | Provider::Acp => vec![],
+        Provider::OpenRouter
+        | Provider::DeepSeek
+        | Provider::Local
+        | Provider::Acp
+        | Provider::LocalAgent => vec![],
     };
     rules.into_iter().find(|(below, _)| v < *below).map_or(Support::Ok, |(_, s)| s)
 }
@@ -193,6 +201,7 @@ pub fn capabilities(provider: Provider) -> &'static [&'static str] {
         Provider::Pi => &["Extensions", "Dialogs", "Cost"],
         Provider::Antigravity => &["Subagents", "Background", "Rerun with full access"],
         Provider::Acp => &["Approvals", "Plans"],
+        Provider::LocalAgent => &["Approvals", "Runs on your machine"],
         Provider::OpenRouter | Provider::DeepSeek | Provider::Local => &[],
     }
 }

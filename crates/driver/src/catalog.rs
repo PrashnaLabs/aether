@@ -79,12 +79,17 @@ pub fn probe(provider: Provider, settings: &Settings) -> ProviderProbe {
         Provider::Antigravity => "agy",
         Provider::OpenRouter | Provider::DeepSeek => return ProviderProbe::default(),
         Provider::Local => return local_probe(&settings.local_base()),
-        Provider::Acp => return acp_probe(&settings.acp_command),
+        Provider::Acp => return acp_probe(settings.active_acp_command()),
+        Provider::LocalAgent => {
+            let chips = version::capabilities(provider).iter().map(|c| c.to_string()).collect();
+            return ProviderProbe { chips, ..local_probe(&settings.local_agent_base()) };
+        }
     };
     let opts = DriverStartOptions::for_provider(settings, provider, home_dir());
     let path = find_binary(name, &opts.binary);
     let service = match provider {
-        Provider::OpenCode => service_api(),
+        // the shared service runs on the CLI's own login
+        Provider::OpenCode if opts.env.is_empty() => service_api(),
         _ => None,
     };
     let (models, commands) = match provider {
@@ -275,10 +280,12 @@ fn fallback_models(provider: Provider, opts: &DriverStartOptions) -> Vec<CliMode
         Provider::Codex => return codex_models(opts),
         Provider::Antigravity => ("agy", &["models"]),
         Provider::Pi => ("pi", &["--list-models"]),
+        // asks the account's own data, not the shared service
+        Provider::OpenCode if !opts.env.is_empty() => ("opencode", &["models", "--standalone"]),
         Provider::OpenCode => ("opencode", &["models"]),
         Provider::DeepSeek => return deepseek_models(),
         Provider::Local => return Vec::new(),
-        Provider::OpenRouter | Provider::Acp => return Vec::new(),
+        Provider::OpenRouter | Provider::Acp | Provider::LocalAgent => return Vec::new(),
     };
     let models = list_output(opts, name, args, LIST_TIMEOUT)
         .map(|out| match provider {
@@ -368,7 +375,19 @@ pub fn deepseek_models() -> Vec<CliModel> {
 
 /// A local server is usable once it answers `GET {base}/models` with a model.
 fn local_probe(base: &str) -> ProviderProbe {
-    let models = tokio::runtime::Builder::new_current_thread()
+    let models = local_models(base);
+    let installed = !models.is_empty();
+    ProviderProbe {
+        installed,
+        status: if installed { "Ready" } else { "No local server found" }.into(),
+        models,
+        ..Default::default()
+    }
+}
+
+/// The models a local server lists. Blocking, up to 3 s.
+pub(crate) fn local_models(base: &str) -> Vec<CliModel> {
+    tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .ok()
@@ -384,14 +403,7 @@ fn local_probe(base: &str) -> ProviderProbe {
             })
         })
         .map(|body| parse_local_models(&body))
-        .unwrap_or_default();
-    let installed = !models.is_empty();
-    ProviderProbe {
-        installed,
-        status: if installed { "Ready" } else { "No local server found" }.into(),
-        models,
-        ..Default::default()
-    }
+        .unwrap_or_default()
 }
 
 /// Chat models in an OpenAI-style `/models` reply; the first is the default. Embedding models can't chat.

@@ -89,6 +89,8 @@ pub(crate) fn usage_provider_color(provider: UsageProvider, dark: bool) -> Hsla 
         (UsageProvider::Local, false) => rgb(0x525252).into(),
         (UsageProvider::Acp, true) => rgb(0xFBBF24).into(),
         (UsageProvider::Acp, false) => rgb(0x92400E).into(),
+        (UsageProvider::LocalAgent, true) => rgb(0xF472B6).into(),
+        (UsageProvider::LocalAgent, false) => rgb(0x9D174D).into(),
     }
 }
 
@@ -116,6 +118,7 @@ fn provider_short_label(provider: UsageProvider) -> &'static str {
         UsageProvider::DeepSeek => "DeepSeek",
         UsageProvider::Local => "Local",
         UsageProvider::Acp => "ACP",
+        UsageProvider::LocalAgent => "Local agent",
     }
 }
 

@@ -86,7 +86,7 @@ fn rail_includes_codex_and_antigravity() {
         })
         .to_vec();
     let tabs = rail_tabs(&p, None);
-    assert_eq!(tabs.len(), 10);
+    assert_eq!(tabs.len(), 11);
     assert_eq!(tabs[0], SelectorTab::Favorites);
     assert_eq!(tabs[1], SelectorTab::Provider(Provider::OpenRouter));
     assert_eq!(tabs[2], SelectorTab::Provider(Provider::DeepSeek));
@@ -97,6 +97,7 @@ fn rail_includes_codex_and_antigravity() {
     assert_eq!(tabs[7], SelectorTab::Provider(Provider::OpenCode));
     assert_eq!(tabs[8], SelectorTab::Provider(Provider::Antigravity));
     assert_eq!(tabs[9], SelectorTab::Provider(Provider::Acp));
+    assert_eq!(tabs[10], SelectorTab::Provider(Provider::LocalAgent));
 }
 
 #[test]

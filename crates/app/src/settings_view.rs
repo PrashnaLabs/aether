@@ -1305,7 +1305,7 @@ impl ChatApp {
                                                 })),
                                         ),
                                 ))) })) })
-                    .when(show("claude") || show("codex") || show("pi") || show("opencode") || show("antigravity") || show("acp"), |page| { page.child(CLIS.into_iter().filter(|p| show(p.key()) && (matches.is_some() || *p == self.settings_provider)).fold(
+                    .when(show("claude") || show("codex") || show("pi") || show("opencode") || show("antigravity") || show("acp") || show("localagent"), |page| { page.child(CLIS.into_iter().filter(|p| show(p.key()) && (matches.is_some() || *p == self.settings_provider)).fold(
                         coding_agents,
                         |section, p| {
                             let binary = DriverStartOptions::for_provider(settings, p, "").binary;
@@ -1343,6 +1343,8 @@ impl ChatApp {
                                     .icon(aether_ui::provider_icon(p))
                                     .description(if p == aether_core::Provider::Acp && binary.is_empty() {
                                         "Runs any agent that speaks the Agent Client Protocol. Enter the command that starts it.".into()
+                                    } else if p == aether_core::Provider::LocalAgent {
+                                        "Aether's own coding agent on a model you run. It uses the server set in Direct Chat, or one added below.".into()
                                     } else {
                                         provider_status(self.probes.get(&p), &binary)
                                     })
@@ -1350,11 +1352,11 @@ impl ChatApp {
                                     .control(
                                         v_flex().gap_4()
                                             .child(h_flex().gap_3()
-                                            .child(labeled_input(
+                                            .when(p != aether_core::Provider::LocalAgent, |row| row.child(labeled_input(
                                                 if p == aether_core::Provider::Acp { "Command" } else { "Binary path" },
                                                 &self.binary_inputs[&p],
                                                 muted,
-                                            ))
+                                            )))
                                             .child(labeled_input(
                                                 "Default model",
                                                 &self.model_inputs[&p],
@@ -1371,6 +1373,9 @@ impl ChatApp {
                                                     )
                                                     .child(h_flex().child(access_picker)),
                                             )
+                                            .when(p != aether_core::Provider::Antigravity, |control| {
+                                                control.child(self.account_rows(p, cx))
+                                            })
                                             .when(p == aether_core::Provider::Antigravity, |control| {
                                                 control.child(
                                                     v_flex()
@@ -2259,7 +2264,7 @@ fn provider_status(probe: Option<&ProviderProbe>, binary: &str) -> String {
     }
 }
 
-fn labeled_input(
+pub(crate) fn labeled_input(
     label: &'static str,
     input: &gpui_kit::Entity<gpui_kit::component::input::InputState>,
     muted: gpui_kit::Hsla,

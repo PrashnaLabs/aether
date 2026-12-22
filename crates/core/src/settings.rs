@@ -355,10 +355,12 @@ pub enum Provider {
     Antigravity,
     /// Any agent that speaks the Agent Client Protocol, started by `acp_command`.
     Acp,
+    /// Aether's own coding agent on a local model; `Local` only chats.
+    LocalAgent,
 }
 
 impl Provider {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::OpenRouter,
         Self::DeepSeek,
         Self::Local,
@@ -368,6 +370,7 @@ impl Provider {
         Self::OpenCode,
         Self::Antigravity,
         Self::Acp,
+        Self::LocalAgent,
     ];
 
     /// Runs in aether's own agent loop against a model API, not through a CLI.
@@ -387,6 +390,7 @@ impl Provider {
             Self::OpenCode => "opencode",
             Self::Antigravity => "antigravity",
             Self::Acp => "acp",
+            Self::LocalAgent => "localagent",
         }
     }
 
@@ -401,6 +405,7 @@ impl Provider {
             Self::OpenCode => "OpenCode",
             Self::Antigravity => "Antigravity (AGY)",
             Self::Acp => "ACP agent",
+            Self::LocalAgent => "Local agent",
         }
     }
 
@@ -415,6 +420,7 @@ impl Provider {
             Self::Pi => Some("Pi"),
             Self::Antigravity => Some("AGY"),
             Self::Acp => Some("ACP"),
+            Self::LocalAgent => Some("Local agent"),
         }
     }
 }
@@ -460,6 +466,7 @@ impl AccessMode {
             Provider::Pi => &[Self::ReadOnly, Self::Full],
             Provider::Claude => &[Self::Ask, Self::AutoEdit, Self::Auto, Self::Full],
             Provider::OpenCode | Provider::Acp => &[Self::Ask, Self::AutoEdit, Self::Full],
+            Provider::LocalAgent => &[Self::Ask, Self::ReadOnly, Self::AutoEdit, Self::Full],
             Provider::Codex => &[Self::Ask, Self::ReadOnly, Self::AutoEdit, Self::Auto, Self::Full],
             Provider::Antigravity => &[Self::AutoEdit, Self::Auto, Self::Full],
         }
@@ -477,7 +484,8 @@ pub fn effort_levels(provider: Provider) -> &'static [&'static str] {
         | Provider::DeepSeek
         | Provider::Local
         | Provider::OpenCode
-        | Provider::Acp => &[],
+        | Provider::Acp
+        | Provider::LocalAgent => &[],
     }
 }
 
@@ -946,6 +954,8 @@ pub const AGY_HOME_ENV: &str = "AETHER_AGY_HOME";
 pub struct Account {
     pub provider: Provider,
     pub name: String,
+    /// The CLI's config dir. For an ACP agent the command that starts it, for the
+    /// local agent its server's URL.
     pub dir: String,
 }
 
@@ -1194,6 +1204,9 @@ impl Settings {
         let var = match provider {
             Provider::Claude => "CLAUDE_CONFIG_DIR",
             Provider::Codex => "CODEX_HOME",
+            Provider::Pi => "PI_CODING_AGENT_DIR",
+            // OpenCode keeps its logins and sessions in one database there
+            Provider::OpenCode => "XDG_DATA_HOME",
             Provider::Antigravity => AGY_HOME_ENV,
             _ => return Vec::new(),
         };
@@ -1221,9 +1234,25 @@ impl Settings {
         }
     }
 
-    /// Base URL of the local OpenAI-compatible server; a bare `host:port` gets `/v1`.
+    /// The command that starts the ACP agent: the active account's, else the one in Settings.
+    pub fn active_acp_command(&self) -> &str {
+        self.active_account(Provider::Acp).map_or(&self.acp_command, |a| &a.dir)
+    }
+
+    /// Base URL of the local OpenAI-compatible server direct chats use.
     pub fn local_base(&self) -> String {
-        let url = self.local_base_url.trim().trim_end_matches('/');
+        Self::base_url(&self.local_base_url)
+    }
+
+    /// Base URL of the server the local agent uses: the active account's, else the direct chats'.
+    pub fn local_agent_base(&self) -> String {
+        let picked = self.active_account(Provider::LocalAgent).map(|a| a.dir.as_str());
+        Self::base_url(picked.unwrap_or(&self.local_base_url))
+    }
+
+    /// `url` as a base URL; a bare `host:port` gets `/v1`, an empty one is Ollama's.
+    fn base_url(url: &str) -> String {
+        let url = url.trim().trim_end_matches('/');
         if url.is_empty() {
             return LOCAL_DEFAULT_URL.into();
         }

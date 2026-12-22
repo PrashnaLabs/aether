@@ -5,7 +5,11 @@ use super::{MAX_SUGGESTIONS, Pick, SlashCommand};
 use crate::app::{ChatApp, Page, picker_value};
 
 pub(crate) fn prompt_commands(provider: Provider) -> &'static [&'static str] {
-    if matches!(provider, Provider::Antigravity | Provider::Acp) { &[] } else { &["compact"] }
+    if matches!(provider, Provider::Antigravity | Provider::Acp | Provider::LocalAgent) {
+        &[]
+    } else {
+        &["compact"]
+    }
 }
 
 impl ChatApp {

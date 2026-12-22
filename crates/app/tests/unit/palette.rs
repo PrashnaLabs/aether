@@ -53,7 +53,7 @@ fn lead_capable_covers_every_harness() {
     use crate::app::orchestrate::lead_capable;
     use aether_core::Provider;
     for p in crate::app::CLIS.into_iter().chain([Provider::OpenRouter]) {
-        assert!(lead_capable(p), "{p:?}");
+        assert_eq!(lead_capable(p), p != Provider::LocalAgent, "{p:?}");
     }
 }
 

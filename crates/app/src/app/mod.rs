@@ -37,6 +37,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{App, Context, Entity, FocusHandle, SharedString, Subscription, Window, px};
 
+mod accounts;
 mod agy_accounts;
 mod api_keys;
 pub(crate) use api_keys::key_hint;
@@ -89,13 +90,14 @@ pub(crate) enum Page {
     Org,
 }
 
-pub(crate) const CLIS: [Provider; 6] = [
+pub(crate) const CLIS: [Provider; 7] = [
     Provider::Claude,
     Provider::Codex,
     Provider::Pi,
     Provider::OpenCode,
     Provider::Antigravity,
     Provider::Acp,
+    Provider::LocalAgent,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -544,6 +546,8 @@ pub(crate) struct ChatApp {
     pub(crate) default_model: Entity<AgentSelectorState>,
     pub(crate) binary_inputs: HashMap<Provider, Entity<InputState>>,
     pub(crate) model_inputs: HashMap<Provider, Entity<InputState>>,
+    /// Name, and command or URL, of the account being added per provider.
+    pub(crate) account_inputs: HashMap<Provider, (Entity<InputState>, Entity<InputState>)>,
     context_lengths: HashMap<String, u64>,
     claude_plan_usage: Option<PlanUsage>,
     provider_plan_usages: HashMap<Provider, PlanUsage>,

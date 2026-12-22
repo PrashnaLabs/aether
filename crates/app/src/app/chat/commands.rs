@@ -51,7 +51,7 @@ impl ChatApp {
             find_binary("agy", &self.settings.antigravity_binary)
                 .or_else(|| find_binary("antigravity", &self.settings.antigravity_binary))
                 .map_or("not found".into(), |p| p.display().to_string()),
-            aether_driver::acp::resolve(&self.settings.acp_command)
+            aether_driver::acp::resolve(self.settings.active_acp_command())
                 .map_or("not set up".into(), |(p, _)| p.display().to_string()),
             self.settings.workspace_root
         );
@@ -109,7 +109,7 @@ impl ChatApp {
                 .collect();
             let modes = modes.join("|");
             let compact = match chat.provider {
-                Provider::Antigravity | Provider::Acp => "",
+                Provider::Antigravity | Provider::Acp | Provider::LocalAgent => "",
                 _ => " • /compact — Compact conversation context\n",
             };
             format!(

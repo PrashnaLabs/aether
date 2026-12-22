@@ -168,8 +168,15 @@ impl ChatApp {
         let default_model = cx.new(|cx| AgentSelectorState::new(window, cx).form());
         let mut binary_inputs = HashMap::new();
         let mut model_inputs = HashMap::new();
+        let mut account_inputs = HashMap::new();
         for p in CLIS {
-            let binary = aether_driver::DriverStartOptions::for_provider(&settings, p, "").binary;
+            // the saved setting, not the active account's command
+            let binary =
+                binary_override(&mut settings.clone(), p).map(std::mem::take).unwrap_or_default();
+            let mut input =
+                |hint: &'static str| cx.new(|cx| InputState::new(window, cx).placeholder(hint));
+            let value = super::accounts::value_hint(p).unwrap_or_default();
+            account_inputs.insert(p, (input("Account name"), input(value)));
             let model = initial_model(&settings, p);
             binary_inputs.insert(
                 p,
@@ -588,6 +595,7 @@ impl ChatApp {
             default_model,
             binary_inputs,
             model_inputs,
+            account_inputs,
             context_lengths: HashMap::new(),
             claude_plan_usage: None,
             provider_plan_usages: HashMap::new(),

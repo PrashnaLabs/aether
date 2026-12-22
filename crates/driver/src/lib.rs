@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod claude;
 pub mod codex;
 mod lines;
+pub mod local;
 pub mod opencode;
 pub mod pi;
 pub mod record;
@@ -22,6 +23,7 @@ pub use antigravity::AntigravityDriver;
 pub use catalog::{CliModel, ProviderProbe};
 pub use claude::ClaudeDriver;
 pub use codex::CodexDriver;
+pub use local::LocalDriver;
 pub use opencode::OpencodeDriver;
 pub use pi::PiDriver;
 pub use tool::{INPUT_CHARS, clip, head_tail, logged_call};
@@ -75,7 +77,9 @@ impl DriverStartOptions {
             Provider::Pi => ("pi", s.pi_binary.clone()),
             Provider::OpenCode => ("opencode", s.opencode_binary.clone()),
             Provider::Antigravity => ("antigravity", s.antigravity_binary.clone()),
-            Provider::Acp => ("acp", s.acp_command.clone()),
+            Provider::Acp => ("acp", s.active_acp_command().to_string()),
+            // its "binary" is the server
+            Provider::LocalAgent => ("localagent", s.local_agent_base()),
             Provider::OpenRouter | Provider::DeepSeek | Provider::Local => {
                 return Self {
                     binary: String::new(),

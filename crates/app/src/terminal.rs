@@ -31,27 +31,52 @@ pub(crate) fn resume_command(
     session: &str,
     folder: &Path,
 ) -> Option<String> {
-    let (name, flag, binary) = match provider {
-        Provider::Claude => ("claude", "--resume", &s.claude_binary),
-        Provider::Codex => ("codex", "resume", &s.codex_binary),
-        Provider::Pi => ("pi", "--session", &s.pi_binary),
-        Provider::OpenCode => ("opencode", "--session", &s.opencode_binary),
-        Provider::Antigravity => ("agy", "--conversation", &s.antigravity_binary),
-        // the protocol has no command that opens a session in a terminal
-        Provider::OpenRouter | Provider::DeepSeek | Provider::Local | Provider::Acp => return None,
+    let flag = match provider {
+        Provider::Claude => "--resume",
+        Provider::Codex => "resume",
+        Provider::Pi => "--session",
+        // the background service doesn't have an account's sessions
+        Provider::OpenCode if s.active_account(provider).is_some() => "--standalone --session",
+        Provider::OpenCode => "--session",
+        Provider::Antigravity => "--conversation",
+        // neither ACP nor Aether's own agent has a command that opens a session
+        Provider::OpenRouter
+        | Provider::DeepSeek
+        | Provider::Local
+        | Provider::Acp
+        | Provider::LocalAgent => return None,
     };
     if session.is_empty() {
         return None;
     }
-    let q = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
+    let cli = format!("{} {flag} {}", account_cli(s, provider)?, quoted(session));
+    Some(format!("cd {} && {cli}", quoted(&folder.display().to_string())))
+}
+
+fn quoted(s: &str) -> String {
+    format!("'{}'", s.replace('\'', r"'\''"))
+}
+
+/// The start of a Unix shell line that runs `provider`'s CLI on its active account.
+pub(crate) fn account_cli(s: &Settings, provider: Provider) -> Option<String> {
+    let (name, binary) = match provider {
+        Provider::Claude => ("claude", &s.claude_binary),
+        Provider::Codex => ("codex", &s.codex_binary),
+        Provider::Pi => ("pi", &s.pi_binary),
+        Provider::OpenCode => ("opencode", &s.opencode_binary),
+        Provider::Antigravity => ("agy", &s.antigravity_binary),
+        _ => return None,
+    };
     let bin = match binary.strip_prefix("~/") {
         _ if binary.is_empty() => name.to_string(),
         Some(rest) => home_dir().join(rest).display().to_string(),
         None => binary.clone(),
     };
-    let cli = format!("{} {flag} {}", q(&bin), q(session));
-    let dir = q(&folder.display().to_string());
-    Some(format!("cd {dir} && {cli}"))
+    // agy's variable is Aether's own; the CLI doesn't know it
+    let env = if provider == Provider::Antigravity { vec![] } else { s.account_env(provider) };
+    let env: Vec<String> = env.iter().map(|(k, v)| format!("{k}={} ", quoted(v))).collect();
+    let set = if env.is_empty() { String::new() } else { format!("env {}", env.concat()) };
+    Some(format!("{set}{}", quoted(&bin)))
 }
 
 impl ChatApp {
@@ -211,6 +236,18 @@ impl ChatApp {
         let (id, title) = (self.chats[ix].id, self.chats[ix].title.clone());
         self.agent.close_session(&id.to_string());
         let key = SharedString::from(format!("resume-{id}"));
+        self.run_in_global_terminal(key, title, command, window, cx);
+    }
+
+    /// Runs `command` in its own tab on the terminal page, or goes back to it while it runs.
+    pub(crate) fn run_in_global_terminal(
+        &mut self,
+        key: SharedString,
+        title: SharedString,
+        command: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let view = self.ensure_global_terminal(window, cx);
         view.update(cx, |t, cx| {
             if t.command_running(&key, cx) {

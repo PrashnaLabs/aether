@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -373,6 +373,42 @@ pub(crate) fn apply_patch_text(detail: &mut ToolDetail, text: &str) {
     let mut d = DiffBuilder::default();
     text.lines().for_each(|l| d.raw(l));
     (*diff, *added, *removed) = d.finish();
+}
+
+/// `path` as a tool in `cwd` means it, links resolved, and whether that is in
+/// the folder. `.git` counts as outside, as an edit there can run code later.
+pub(crate) fn resolve_in(cwd: &Path, path: &str) -> (PathBuf, bool) {
+    let mut plain = PathBuf::new();
+    for part in cwd.join(path).components() {
+        match part {
+            Component::ParentDir => {
+                plain.pop();
+            }
+            Component::CurDir => {}
+            part => plain.push(part),
+        }
+    }
+    let (Some(real), Some(root)) = (real_path(&plain), real_path(cwd)) else {
+        return (plain, false);
+    };
+    let git = |c: Component| c.as_os_str().to_string_lossy().eq_ignore_ascii_case(".git");
+    let inside = real.strip_prefix(&root).is_ok_and(|rest| !rest.components().any(git));
+    (real, inside)
+}
+
+/// `path` with the links in its existing part resolved; `None` at a link that
+/// leads nowhere, as a write would follow it.
+fn real_path(path: &Path) -> Option<PathBuf> {
+    for at in path.ancestors() {
+        if let Ok(real) = aether_core::canonicalize(at) {
+            let rest = path.strip_prefix(at).ok()?;
+            return Some(if rest.as_os_str().is_empty() { real } else { real.join(rest) });
+        }
+        if at.symlink_metadata().is_ok() {
+            return None;
+        }
+    }
+    None
 }
 
 /// Text parts of a tool result: a string, or blocks carrying `text`.

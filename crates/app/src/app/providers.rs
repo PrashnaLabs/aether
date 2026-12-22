@@ -99,7 +99,8 @@ impl ChatApp {
             }
             Provider::Antigravity => self.refresh_agy_usage(cx),
             Provider::OpenRouter | Provider::DeepSeek => self.refresh_key_usage(provider, cx),
-            Provider::OpenCode => {
+            // the shared service reports the CLI's own login, not an account's
+            Provider::OpenCode if dir.is_none() => {
                 cx.spawn(async move |this, cx| {
                     let usage = bg.spawn(async move { fetch_opencode_plan_usage() }).await;
                     if let Some(usage) = usage {
@@ -134,6 +135,10 @@ impl ChatApp {
         // another login's numbers must not linger under this one
         self.provider_plan_usages.remove(&provider);
         self.refresh_provider_usage(provider, cx);
+        // another account can have other models; an app without background services probes nothing
+        if provider != Provider::Antigravity && self.workspace.persistence_enabled {
+            self.probe_provider(provider, cx);
+        }
     }
 
     pub(super) fn refresh_stale_usage(&mut self, cx: &mut Context<Self>) {
@@ -248,29 +253,33 @@ impl ChatApp {
     pub(crate) fn probe_providers(
         &mut self,
         providers: &[Provider],
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         for &provider in providers {
-            let run = self.probe_runs.entry(provider).or_default();
-            *run += 1;
-            let run = *run;
-            self.probes.remove(&provider);
-            let probe = self.agent.probe_provider(provider, &self.settings);
-            cx.spawn_in(window, async move |this, cx| {
-                let probe = probe.await;
-                this.update_in(cx, |this, _, cx| {
-                    if this.probe_runs.get(&provider) != Some(&run) {
-                        return;
-                    }
-                    this.probes.insert(provider, probe);
-                    this.sync_selector(cx);
-                    cx.notify();
-                })
-                .ok();
-            })
-            .detach();
+            self.probe_provider(provider, cx);
         }
+    }
+
+    fn probe_provider(&mut self, provider: Provider, cx: &mut Context<Self>) {
+        let run = self.probe_runs.entry(provider).or_default();
+        *run += 1;
+        let run = *run;
+        self.probes.remove(&provider);
+        let probe = self.agent.probe_provider(provider, &self.settings);
+        cx.spawn(async move |this, cx| {
+            let probe = probe.await;
+            this.update(cx, |this, cx| {
+                if this.probe_runs.get(&provider) != Some(&run) {
+                    return;
+                }
+                this.probes.insert(provider, probe);
+                this.sync_selector(cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
         cx.notify();
     }
 
@@ -804,7 +813,7 @@ pub(super) fn binary_override(settings: &mut Settings, provider: Provider) -> Op
         Provider::OpenCode => Some(&mut settings.opencode_binary),
         Provider::Antigravity => Some(&mut settings.antigravity_binary),
         Provider::Acp => Some(&mut settings.acp_command),
-        Provider::OpenRouter | Provider::DeepSeek | Provider::Local => None,
+        Provider::OpenRouter | Provider::DeepSeek | Provider::Local | Provider::LocalAgent => None,
     }
 }
 
@@ -941,7 +950,7 @@ fn default_context_limit(provider: Provider, model: &str) -> u64 {
         // ponytail: DeepSeek reports no window; its API caps V4 requests near here
         Provider::DeepSeek => 128_000,
         // ponytail: servers don't report it; Ollama and LM Studio default lower, big models go higher
-        Provider::Local => 32_768,
+        Provider::Local | Provider::LocalAgent => 32_768,
         Provider::OpenRouter if lower.contains("gemini") => 1_000_000,
         Provider::OpenRouter if lower.contains("gpt-4o") => 128_000,
         Provider::OpenRouter => 200_000,

@@ -93,11 +93,20 @@ fn non_lead_uses_shared_service() {
 #[test]
 fn lead_server_gets_token_through_env_only() {
     let mut cmd = std::process::Command::new("opencode");
-    serve(&mut cmd, Some((&lead(), "pw")));
+    serve(&mut cmd, Some((Some(&lead()), "pw")));
     let (args, envs) = spec(&cmd);
     assert_eq!(args, ["serve", "--port", "0", "--hostname", "127.0.0.1"]);
     assert!(envs.contains(&("OPENCODE_SERVER_PASSWORD".into(), "pw".into())));
     assert!(envs.contains(&("OPENCODE_CONFIG_CONTENT".into(), lead_config(&lead()))));
+}
+
+#[test]
+fn an_accounts_server_is_private_without_lead_tools() {
+    let mut cmd = std::process::Command::new("opencode");
+    serve(&mut cmd, Some((None, "pw")));
+    let (args, envs) = spec(&cmd);
+    assert_eq!(args, ["serve", "--port", "0", "--hostname", "127.0.0.1"]);
+    assert_eq!(envs, [("OPENCODE_SERVER_PASSWORD".into(), "pw".into())]);
 }
 
 #[test]

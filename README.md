@@ -64,7 +64,9 @@ worktrees, steering a running agent, and reviewing its changes.
   Antigravity through their own CLIs, with any other agent that speaks the
   [Agent Client Protocol](docs/acp.md), with any OpenRouter or DeepSeek model
   directly, or with models on your own machine through Ollama, LM Studio, or
-  any OpenAI-compatible server.
+  any OpenAI-compatible server. The [local agent](docs/local-agent.md) edits
+  files and runs commands with those too, and every provider can have
+  [several accounts](docs/accounts.md).
   Tool approvals, questions, plans, and subagents show up in one transcript.
 - **Side by side.** Split, float, or detach sessions into their own windows.
   Layouts, drafts, and window positions come back after a restart.
