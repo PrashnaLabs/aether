@@ -14,7 +14,7 @@ use aether_ui::{
 };
 use gpui_kit::{Context, SharedString, Window};
 
-use super::{Chat, ChatApp, apply_font_size, apply_look, chat_cwd, now_ms};
+use super::{Chat, ChatApp, METERED, apply_font_size, apply_look, chat_cwd, now_ms};
 
 // ponytail: fixed 10 min usage poll, agy spawns a process per fetch; make it a setting if users want fresher
 pub(super) const USAGE_STALE_MS: i64 = 10 * 60_000;
@@ -139,8 +139,9 @@ impl ChatApp {
     pub(super) fn refresh_stale_usage(&mut self, cx: &mut Context<Self>) {
         let newest = self.plan_usage_at.values().max().copied();
         let configured = self.api_keys.values().any(|keys| !keys.is_empty())
-            || [Provider::Claude, Provider::Codex, Provider::Antigravity, Provider::OpenCode]
+            || METERED
                 .iter()
+                .filter(|p| !p.is_api())
                 .any(|p| self.probes.get(p).is_some_and(|probe| probe.installed));
         if usage_due(newest, self.usage_attempt_at, configured, now_ms()) {
             self.refresh_all_provider_usages(cx);
@@ -150,8 +151,9 @@ impl ChatApp {
     /// Fire and forget: the spawn in progress ranks the snapshot it has, the next one gets fresh numbers.
     pub(super) fn refresh_usage_for_spawn(&mut self, cx: &mut Context<Self>) {
         let now = now_ms();
-        let stale = [Provider::Claude, Provider::Codex, Provider::Antigravity, Provider::OpenCode]
+        let stale = METERED
             .iter()
+            .filter(|p| !p.is_api())
             .filter(|p| self.probes.get(p).is_some_and(|probe| probe.installed))
             .any(|p| self.plan_usage_at.get(p).is_none_or(|&at| now - at >= SPAWN_USAGE_TTL_MS));
         if stale && now - self.usage_attempt_at >= SPAWN_USAGE_RETRY_MS {
@@ -161,14 +163,7 @@ impl ChatApp {
 
     pub(super) fn refresh_all_provider_usages(&mut self, cx: &mut Context<Self>) {
         self.usage_attempt_at = now_ms();
-        for p in [
-            Provider::Claude,
-            Provider::Codex,
-            Provider::Antigravity,
-            Provider::OpenRouter,
-            Provider::DeepSeek,
-            Provider::OpenCode,
-        ] {
+        for p in METERED {
             self.refresh_provider_usage(p, cx);
         }
     }

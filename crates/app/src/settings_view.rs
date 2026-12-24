@@ -28,7 +28,7 @@ use gpui_kit::{
     Anchor, Context, PathPromptOptions, Role, SharedString, Window, div, prelude::*, px,
 };
 
-use crate::app::{CLIS, ChatApp, display_path};
+use crate::app::{CLIS, ChatApp, METERED, display_path};
 use crate::assets::{PREVIEW_ICONS, active_icon_pack, pack_icon_path};
 
 const SETTINGS_DROPDOWN_WIDTH: f32 = 280.;
@@ -738,15 +738,7 @@ impl ChatApp {
                 let agents = SettingsSection::new("Agent usage").icon(Icon::new(gpui_kit::assets::IconName::Bot))
                     .child(div().px_3().py_3().text_sm().text_color(cx.theme().muted_foreground)
                         .child("Choose which agents appear in the bottom bar. Select at least one. The usage popover shows all agents."));
-                let cards = [
-                    aether_core::Provider::Claude,
-                    aether_core::Provider::Codex,
-                    aether_core::Provider::Antigravity,
-                    aether_core::Provider::OpenRouter,
-                    aether_core::Provider::OpenCode,
-                ]
-                .into_iter()
-                .map(|provider| {
+                let cards = METERED.into_iter().map(|provider| {
                     let selected = !settings.bottom_bar_hidden_agents.contains(&provider);
                     ChoiceCard::new(
                         format!("bottom-bar-agent-{}", provider.key()),
@@ -764,7 +756,8 @@ impl ChatApp {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.update_settings(cx, |s| {
                             let selected = !s.bottom_bar_hidden_agents.contains(&provider);
-                            if selected && s.bottom_bar_hidden_agents.len() >= 4 {
+                            // keep at least one agent in the bar
+                            if selected && s.bottom_bar_hidden_agents.len() >= METERED.len() - 1 {
                                 return;
                             }
                             s.bottom_bar_hidden_agents.retain(|p| *p != provider);

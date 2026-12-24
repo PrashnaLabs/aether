@@ -1039,3 +1039,30 @@ fn antigravity_lists_its_accounts_in_failover_order(cx: &mut gpui_kit::TestAppCo
         assert_eq!(app.agy_accounts(), ["a@x.com", "b@x.com"]);
     });
 }
+
+#[gpui_kit::test]
+fn bottom_bar_offers_every_metered_agent_and_keeps_one(cx: &mut gpui_kit::TestAppContext) {
+    let window = settings_test_window(cx);
+    let mut visual = gpui_kit::VisualTestContext::from_window(*window, cx);
+    settle(&mut visual);
+    let app = window.root(&mut visual).unwrap();
+    app.update(&mut visual, |app, cx| app.select_settings_tab(SettingsTab::BottomBar, cx));
+    settle(&mut visual);
+    for provider in METERED {
+        let id = format!("bottom-bar-agent-{}", provider.key());
+        assert!(visual.debug_bounds(id.leak()).is_some(), "{provider:?}");
+    }
+    // hiding every agent stops at the last one shown
+    for provider in METERED {
+        let id = format!("bottom-bar-agent-{}", provider.key());
+        let card = visual.debug_bounds(id.leak()).unwrap();
+        if visual.read(|cx| !app.read(cx).settings.bottom_bar_hidden_agents.contains(&provider)) {
+            visual.simulate_click(card.center(), gpui_kit::Modifiers::default());
+            settle(&mut visual);
+        }
+    }
+    visual.read(|cx| {
+        let hidden = &app.read(cx).settings.bottom_bar_hidden_agents;
+        assert_eq!(hidden.len(), METERED.len() - 1, "{hidden:?}");
+    });
+}
