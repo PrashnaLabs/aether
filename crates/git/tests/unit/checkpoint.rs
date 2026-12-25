@@ -107,3 +107,72 @@ fn outside_a_repo_there_is_no_snapshot() {
     assert!(snapshot(&dir).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn undo_keeps_files_that_a_gitignore_edit_brought_into_view() {
+    let top = repo("unignored");
+    std::fs::create_dir_all(top.join("app/data")).unwrap();
+    std::fs::write(top.join(".gitignore"), "target/\n.env\n").unwrap();
+    std::fs::write(top.join("app/.gitignore"), "data/\n").unwrap();
+    std::fs::write(top.join(".env"), "KEY=secret\n").unwrap();
+    std::fs::write(top.join("app/data/täble \"1\".db"), "rows\n").unwrap();
+    let before = snapshot(&top).unwrap();
+    // the turn: tidies both ignore files and adds a file of its own
+    std::fs::write(top.join(".gitignore"), "target/\n").unwrap();
+    std::fs::remove_file(top.join("app/.gitignore")).unwrap();
+    std::fs::write(top.join("new.txt"), "n\n").unwrap();
+    let after = snapshot(&top).unwrap();
+
+    let undone = undo(&top, &before, &after).unwrap();
+
+    assert_eq!(read(&top, ".env").as_deref(), Some("KEY=secret\n"));
+    assert_eq!(read(&top, "app/data/täble \"1\".db").as_deref(), Some("rows\n"));
+    assert_eq!(read(&top, "new.txt"), None);
+    assert_eq!(read(&top, ".gitignore").as_deref(), Some("target/\n.env\n"));
+    assert_eq!(read(&top, "app/.gitignore").as_deref(), Some("data/\n"));
+    let mut restored = undone.restored;
+    restored.sort();
+    assert_eq!(restored, [".gitignore", "app/.gitignore", "new.txt"]);
+    assert!(undone.skipped.is_empty(), "{:?}", undone.skipped);
+    let _ = std::fs::remove_dir_all(&top);
+}
+
+#[test]
+fn undo_keeps_edits_to_files_the_turn_only_started_ignoring() {
+    let top = repo("ignored");
+    std::fs::write(top.join("local.cfg"), "old\n").unwrap();
+    std::fs::write(top.join("same.cfg"), "same\n").unwrap();
+    let before = snapshot(&top).unwrap();
+    std::fs::write(top.join(".gitignore"), "target/\n*.cfg\n").unwrap();
+    let after = snapshot(&top).unwrap();
+    // after the turn the user fills in one of them
+    std::fs::write(top.join("local.cfg"), "old\nmine\n").unwrap();
+
+    let undone = undo(&top, &before, &after).unwrap();
+
+    assert_eq!(read(&top, "local.cfg").as_deref(), Some("old\nmine\n"));
+    assert_eq!(read(&top, "same.cfg").as_deref(), Some("same\n"));
+    assert_eq!(undone.restored, [".gitignore"]);
+    assert_eq!(undone.skipped, ["local.cfg"]);
+    let _ = std::fs::remove_dir_all(&top);
+}
+
+#[test]
+fn a_same_size_edit_right_after_the_index_was_written_is_seen() {
+    let top = repo("racy");
+    // one second for the commit, the edit and git's record of both
+    let at = std::time::SystemTime::now() - Duration::from_secs(60);
+    let set = |path: PathBuf| {
+        std::fs::File::options().append(true).open(path).unwrap().set_modified(at).unwrap()
+    };
+    set(top.join("a.txt"));
+    git(&top, &["add", "a.txt"]);
+    set(top.join(".git/index"));
+    let before = snapshot(&top).unwrap();
+    std::fs::write(top.join("a.txt"), "a2\n").unwrap();
+    set(top.join("a.txt"));
+    // ctime can't be set, so leave it out as git does on file systems without one
+    git(&top, &["config", "core.trustctime", "false"]);
+    assert_ne!(snapshot(&top).unwrap(), before);
+    let _ = std::fs::remove_dir_all(&top);
+}
