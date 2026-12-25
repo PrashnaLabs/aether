@@ -1,9 +1,10 @@
 use std::io::Write;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use crate::{Output, QUICK, STDERR_CAP, binary, drain, git_error, stop};
+use crate::{LS_FILES_CAP, Output, QUICK, STDERR_CAP, binary, drain, git_error, stop};
 
 const MOVED: &str = "This change moved; refresh and try again.";
 
@@ -41,7 +42,7 @@ pub fn apply_hunk(top: &Path, diff: &str, ix: usize, op: HunkOp) -> Result<(), S
         HunkOp::Revert => &["--reverse"],
     });
     args.push("-");
-    let out = run_stdin(top, &args, patch)?;
+    let out = run_stdin(top, &args, patch.into_bytes())?;
     if out.ok {
         Ok(())
     } else if out.stderr.contains("patch does not apply") {
@@ -85,7 +86,7 @@ fn hunk_patch(diff: &str, ix: usize) -> Option<String> {
 }
 
 /// Runs git in `top` with `input` on stdin, stopping it after [`QUICK`].
-fn run_stdin(top: &Path, args: &[&str], input: String) -> Result<Output, String> {
+pub(crate) fn run_stdin(top: &Path, args: &[&str], input: Vec<u8>) -> Result<Output, String> {
     let git = binary()
         .ok_or("Git isn't available. Install git or the Xcode Command Line Tools, then retry.")?;
     let mut child = aether_core::command(git)
@@ -97,13 +98,14 @@ fn run_stdin(top: &Path, args: &[&str], input: String) -> Result<Output, String>
         .env("LC_ALL", "C")
         .args(args)
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("Couldn't run git in {}: {e}", top.display()))?;
+    let stdout = drain(child.stdout.take(), LS_FILES_CAP);
     let stderr = drain(child.stderr.take(), STDERR_CAP);
     if let Some(mut stdin) = child.stdin.take() {
-        std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+        std::thread::spawn(move || stdin.write_all(&input));
     }
     let deadline = Instant::now() + QUICK;
     let status = loop {
@@ -116,12 +118,11 @@ fn run_stdin(top: &Path, args: &[&str], input: String) -> Result<Output, String>
             }
         }
     };
-    let stderr = stderr.recv_timeout(Duration::from_secs(1)).unwrap_or_default();
-    Ok(Output {
-        ok: status.success(),
-        stdout: String::new(),
-        stderr: String::from_utf8_lossy(&stderr).into_owned(),
-    })
+    let collect = |rx: Receiver<Vec<u8>>| {
+        String::from_utf8_lossy(&rx.recv_timeout(Duration::from_secs(1)).unwrap_or_default())
+            .into_owned()
+    };
+    Ok(Output { ok: status.success(), stdout: collect(stdout), stderr: collect(stderr) })
 }
 
 #[cfg(test)]
