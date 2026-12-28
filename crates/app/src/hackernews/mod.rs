@@ -3,6 +3,7 @@ pub mod types;
 pub mod view;
 
 #[cfg(test)]
+#[path = "../../tests/unit/hackernews/mod.rs"]
 mod tests;
 
 use std::collections::HashMap;
